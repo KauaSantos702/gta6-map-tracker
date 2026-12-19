@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GTA 6 · Rota de colecionáveis</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="estradas.js"></script>
+<style>
+  :root { --bg:#14121b; --painel:#1e1b28; --borda:#332e43; --txt:#ece6f5; --sub:#a59cb8; --rosa:#ff4fa3; --ciano:#3fd6e8; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--txt); font:14px/1.4 system-ui,Segoe UI,sans-serif; }
+  #app { display:grid; grid-template-columns:330px 1fr; height:100%; }
+  aside { background:var(--painel); border-right:1px solid var(--borda); overflow:auto; padding:14px; }
+  h1 { font-size:17px; margin:0 0 4px; } h2 { font-size:13px; text-transform:uppercase; letter-spacing:.06em; color:var(--sub); margin:16px 0 6px; }
+  .sub { color:var(--sub); font-size:12px; }
+  button { background:#2b2640; color:var(--txt); border:1px solid var(--borda); border-radius:6px; padding:7px 10px; cursor:pointer; font:inherit; }
+  button:hover { border-color:var(--rosa); } button.pri { background:var(--rosa); border-color:var(--rosa); color:#fff; font-weight:600; }
+  .linha { display:flex; gap:6px; flex-wrap:wrap; margin:6px 0; }
+  details { border:1px solid var(--borda); border-radius:6px; margin:5px 0; padding:4px 8px; }
+  summary { cursor:pointer; display:flex; align-items:center; gap:6px; }
+  summary .n { margin-left:auto; color:var(--sub); font-size:12px; }
+  label.cat { display:flex; align-items:center; gap:6px; padding:2px 0 2px 18px; font-size:13px; }
+  label.cat .n { margin-left:auto; color:var(--sub); font-size:12px; }
+  .dot { width:9px; height:9px; border-radius:50%; flex:none; }
+  #stats { background:#251f35; border-radius:6px; padding:8px 10px; margin-top:8px; font-size:13px; }
+  #stats b { color:var(--ciano); }
+  #map { height:100%; background:#2f90b0; }
+  #importar { position:fixed; inset:0; background:#000a; display:none; align-items:center; justify-content:center; z-index:2000; }
+  #importar .caixa { background:var(--painel); border:1px solid var(--borda); border-radius:10px; padding:20px; width:min(760px,94vw); }
+  #importar ol { padding-left:20px; } #importar code, pre { background:#0d0b12; border-radius:5px; padding:2px 5px; }
+  pre { padding:10px; white-space:pre-wrap; word-break:break-all; font-size:12px; max-height:120px; overflow:auto; }
+  textarea { width:100%; height:110px; background:#0d0b12; color:var(--txt); border:1px solid var(--borda); border-radius:6px; font:12px monospace; }
+  .aviso { color:#ffcf5c; font-size:12px; }
+  .lista { font-size:12px; max-height:200px; overflow:auto; }
+  .lista div { padding:2px 0; border-bottom:1px solid #2a2538; cursor:pointer; } .lista div:hover { color:var(--rosa); }
+  .num { background:#000c; color:#fff; border:1px solid #fff8; border-radius:9px; font:10px/16px sans-serif; text-align:center; }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <h1>GTA 6 · Rota de colecionáveis</h1>
+    <div class="sub">Clique no mapa onde você está e gere a rota que passa por todos os pontos marcados.</div>
+    <div class="linha" style="margin-top:10px">
+      <button id="btnPadrao">Seleção pedida</button>
+      <button id="btnNada">Limpar filtros</button>
+      <button id="btnTiles" title="Use se o fundo do mapa aparecer embaralhado">Mapa embaralhado?</button>
+    </div>
+    <div id="semDados" class="aviso">Carregando pontos do mapa...</div>
+
+    <h2>Rota</h2>
+    <div class="linha">
+      <button class="pri" id="btnRota">Gerar rota</button>
+      <button id="btnLimparRota">Apagar rota</button>
+    </div>
+    <label class="cat" style="padding-left:0"><input type="checkbox" id="porEstrada" checked> Seguir as estradas (de carro)</label>
+    <div id="estStatus" class="sub">Mapa de estradas: verificando…</div>
+    <div class="linha"><button id="btnEstradas">Preparar mapa de estradas</button><button id="btnVerEstradas">Ver estradas detectadas</button></div>
+    <label class="cat" style="padding-left:0"><input type="checkbox" id="ocultarFeitos" checked> Ignorar pontos já coletados</label>
+    <label class="cat" style="padding-left:0"><input type="checkbox" id="mostrarNums" checked> Numerar a ordem no mapa</label>
+    <div id="stats">Clique no mapa para marcar sua posição.</div>
+    <h2>Próximos da rota</h2>
+    <div class="lista" id="lista"><span class="sub">—</span></div>
+
+    <h2>Categorias</h2>
+    <div id="cats"></div>
+    <h2>Progresso</h2>
+    <div class="sub">Clique num ponto e marque “coletado”. Fica salvo neste navegador.</div>
+    <div class="linha"><button id="btnZerar">Zerar coletados</button></div>
+  </aside>
+  <div id="map"></div>
+</div>
+
+
+
+<script>
+// ---------- configuração ----------
+// Grupos e categorias pedidos: basquete, stunts, operações ilegais, WAiNK e colecionáveis.
+const GRUPOS_PADRAO = ["Stunts","Illegal Operations","WAiNK Locations","Collectible Cards","Kenton's Treasures","AHOL Street Art - Geographies of Trash","Exploration"];
+const CATS_PADRAO_EXTRA = ["Basketball Hoop"];
+const TILES_A = "https://tiles.mapgenie.io/games/grand-theft-auto-6/leonida/day-v2/{z}/{y}/{x}.jpg";
+const TILES_B = "https://tiles.mapgenie.io/games/grand-theft-auto-6/leonida/day-v2/{z}/{x}/{y}.jpg";
+const LS = { dados:"gta6rota.dados", sel:"gta6rota.sel", feitos:"gta6rota.feitos", ini:"gta6rota.inicio" };
+
+// ---------- estado ----------
+let dados = null;                       // {groups, locs}
+let sel = new Set(JSON.parse(localStorage.getItem(LS.sel) || "null") || []);
+let feitos = new Set(JSON.parse(localStorage.getItem(LS.feitos) || "[]"));
+let inicio = JSON.parse(localStorage.getItem(LS.ini) || "null");
+const catInfo = new Map();              // id -> {title,color}
+
+// ---------- mapa ----------
+const map = L.map("map", { minZoom: 8, maxZoom: 17, zoomControl: true, preferCanvas: true }).setView([0.6, -0.55], 10);
+const optTiles = { minZoom: 8, maxZoom: 17, maxNativeZoom: 16, noWrap: true, attribution: "Mapa: MapGenie" };
+let tiles = L.tileLayer(localStorage.getItem("gta6rota.tiles") === "B" ? TILES_B : TILES_A, optTiles).addTo(map);
+function trocarTiles() { const b = localStorage.getItem("gta6rota.tiles") !== "B"; localStorage.setItem("gta6rota.tiles", b ? "B" : "A"); tiles.setUrl(b ? TILES_B : TILES_A); }
+const camPontos = L.layerGroup().addTo(map), camRota = L.layerGroup().addTo(map), camNums = L.layerGroup().addTo(map);
+let marcaInicio = null;
+const render = L.canvas({ padding: 0.3 });
+
+map.on("click", e => { inicio = [e.latlng.lat, e.latlng.lng]; localStorage.setItem(LS.ini, JSON.stringify(inicio)); desenharInicio(); });
+function desenharInicio() {
+  if (marcaInicio) marcaInicio.remove();
+  if (!inicio) return;
+  marcaInicio = L.circleMarker(inicio, { radius: 9, color: "#fff", weight: 3, fillColor: "#ff4fa3", fillOpacity: 1 }).addTo(map).bindTooltip("Você está aqui");
+  document.getElementById("stats").innerHTML = "Posição marcada. Agora clique em <b>Gerar rota</b>.";
+}
+
+// ---------- dados ----------
+function carregarDados(obj) {
+  if (!obj || !Array.isArray(obj.locs) || !Array.isArray(obj.groups)) throw new Error("Formato inválido.");
+  dados = obj; catInfo.clear();
+  dados.groups.forEach(g => g.cats.forEach(c => catInfo.set(c.id, { title: c.title, color: "#" + (c.color || "ffffff"), grupo: g.title })));
+  if (!localStorage.getItem(LS.sel)) selecaoPadrao();
+  document.getElementById("semDados").style.display = "none";
+  montarFiltros(); desenharPontos();
+}
+function selecaoPadrao() {
+  sel = new Set();
+  dados.groups.forEach(g => g.cats.forEach(c => { if (GRUPOS_PADRAO.includes(g.title) || CATS_PADRAO_EXTRA.includes(c.title)) sel.add(c.id); }));
+  salvarSel();
+}
+const salvarSel = () => localStorage.setItem(LS.sel, JSON.stringify([...sel]));
+const salvarFeitos = () => localStorage.setItem(LS.feitos, JSON.stringify([...feitos]));
+const contar = id => dados.locs.filter(l => l[1] === id).length;
+
+function montarFiltros() {
+  const box = document.getElementById("cats"); box.innerHTML = "";
+  dados.groups.forEach(g => {
+    const cats = g.cats.filter(c => contar(c.id) > 0); if (!cats.length) return;
+    const det = document.createElement("details");
+    const todos = cats.every(c => sel.has(c.id)), algum = cats.some(c => sel.has(c.id));
+    if (algum) det.open = true;
+    const tot = cats.reduce((s, c) => s + contar(c.id), 0);
+    det.innerHTML = `<summary><input type="checkbox" ${todos ? "checked" : ""}> ${g.title}<span class="n">${tot}</span></summary>`;
+    const gchk = det.querySelector("summary input"); gchk.indeterminate = algum && !todos;
+    gchk.addEventListener("click", ev => { ev.stopPropagation(); cats.forEach(c => gchk.checked ? sel.add(c.id) : sel.delete(c.id)); salvarSel(); montarFiltros(); desenharPontos(); });
+    cats.forEach(c => {
+      const lb = document.createElement("label"); lb.className = "cat";
+      lb.innerHTML = `<input type="checkbox" ${sel.has(c.id) ? "checked" : ""}><span class="dot" style="background:#${c.color || "fff"}"></span>${c.title}<span class="n">${contar(c.id)}</span>`;
+      lb.querySelector("input").addEventListener("change", ev => { ev.target.checked ? sel.add(c.id) : sel.delete(c.id); salvarSel(); montarFiltros(); desenharPontos(); });
+      det.appendChild(lb);
+    });
+    box.appendChild(det);
+  });
+}
+
+function pontosAtivos() {
+  if (!dados) return [];
+  const ign = document.getElementById("ocultarFeitos").checked;
+  return dados.locs.filter(l => sel.has(l[1]) && !(ign && feitos.has(l[0])));
+}
+
+function desenharPontos() {
+  camPontos.clearLayers();
+  if (!dados) return;
+  dados.locs.forEach(l => {
+    if (!sel.has(l[1])) return;
+    const info = catInfo.get(l[1]) || { color: "#fff", title: "?" };
+    const feito = feitos.has(l[0]);
+    const m = L.circleMarker([l[3], l[4]], { renderer: render, radius: 5, weight: 1.5, color: feito ? "#666" : "#000", fillColor: feito ? "#555" : info.color, fillOpacity: feito ? .5 : .95 });
+    m.bindPopup(() => {
+      const div = document.createElement("div");
+      div.innerHTML = `<b>${l[2]}</b><br><small>${info.grupo} › ${info.title}</small><br>`;
+      const b = document.createElement("button"); b.textContent = feitos.has(l[0]) ? "Desmarcar coletado" : "Marcar coletado";
+      b.style.cssText = "margin-top:6px;background:#ff4fa3;color:#fff;border:0;border-radius:5px;padding:5px 8px;cursor:pointer";
+      b.onclick = () => { feitos.has(l[0]) ? feitos.delete(l[0]) : feitos.add(l[0]); salvarFeitos(); map.closePopup(); desenharPontos(); };
+      div.appendChild(b); return div;
+    });
+    m.addTo(camPontos);
+  });
+}
+
+// ---------- rota ----------
+// Coordenadas em projeção Mercator (metros "do mapa"): distância euclidiana coerente com o que se vê.
+function proj(lat, lng) { const p = map.options.crs.project(L.latLng(lat, lng)); return [p.x, p.y]; }
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+function vizinhoMaisProximo(P) {           // P[0] é o início
+  const n = P.length, usado = new Uint8Array(n), ordem = [0]; usado[0] = 1;
+  for (let k = 1; k < n; k++) {
+    const u = P[ordem[ordem.length - 1]]; let best = -1, bd = Infinity;
+    for (let j = 1; j < n; j++) if (!usado[j]) { const d = dist(u, P[j]); if (d < bd) { bd = d; best = j; } }
+    usado[best] = 1; ordem.push(best);
+  }
+  return ordem;
+}
+// 2-opt em caminho aberto com o início fixo (sem voltar ao começo).
+function doisOpt(P, ord, limiteMs) {
+  const n = ord.length, t0 = performance.now(); let melhorou = true;
+  const D = (i, j) => dist(P[ord[i]], P[ord[j]]);
+  while (melhorou && performance.now() - t0 < limiteMs) {
+    melhorou = false;
+    for (let i = 0; i < n - 2; i++) {
+      if ((i & 63) === 0 && performance.now() - t0 > limiteMs) break;
+      for (let k = i + 2; k < n; k++) {
+        const antes = D(i, i + 1) + (k + 1 < n ? D(k, k + 1) : 0);
+        const depois = D(i, k) + (k + 1 < n ? D(i + 1, k + 1) : 0);
+        if (depois < antes - 1e-9) { // inverte ord[i+1..k]
+          for (let a = i + 1, b = k; a < b; a++, b--) { const t = ord[a]; ord[a] = ord[b]; ord[b] = t; }
+          melhorou = true;
+        }
+      }
+    }
+  }
+  return ord;
+}
+// Or-opt: move blocos de 1 a 3 pontos para a melhor posição.
+function orOpt(P, ord, limiteMs) {
+  const t0 = performance.now(); let melhorou = true;
+  const d = (a, b) => dist(P[a], P[b]);
+  while (melhorou && performance.now() - t0 < limiteMs) {
+    melhorou = false;
+    for (let tam = 1; tam <= 3; tam++) {
+      for (let i = 1; i + tam - 1 < ord.length; i++) {
+        if ((i & 31) === 0 && performance.now() - t0 > limiteMs) break;
+        const fim = i + tam - 1, ant = ord[i - 1], prox = fim + 1 < ord.length ? ord[fim + 1] : -1;
+        const a = ord[i], b = ord[fim];
+        const ganhoRem = d(ant, a) + (prox >= 0 ? d(b, prox) - d(ant, prox) : 0);
+        const bloco = ord.slice(i, fim + 1), resto = ord.slice(0, i).concat(ord.slice(fim + 1));
+        let bestPos = -1, bestCusto = ganhoRem - 1e-9, inv = false;
+        for (let j = 0; j < resto.length; j++) {
+          const x = resto[j], y = j + 1 < resto.length ? resto[j + 1] : -1;
+          const base = y >= 0 ? d(x, y) : 0;
+          const c1 = d(x, a) + (y >= 0 ? d(b, y) : 0) - base;
+          const c2 = d(x, b) + (y >= 0 ? d(a, y) : 0) - base;
+          if (c1 < bestCusto) { bestCusto = c1; bestPos = j; inv = false; }
+          if (c2 < bestCusto) { bestCusto = c2; bestPos = j; inv = true; }
+        }
+        if (bestPos >= 0) {
+          if (inv) bloco.reverse();
+          ord.length = 0; ord.push(...resto.slice(0, bestPos + 1), ...bloco, ...resto.slice(bestPos + 1));
+          melhorou = true;
+        }
+      }
+    }
+  }
+  return ord;
+}
+
+function gerarRota() {
+  if (!dados) return alerta("Aguarde o carregamento dos pontos.");
+  if (!inicio) return alerta("Clique no mapa para marcar onde você está.");
+  const alvos = pontosAtivos();
+  if (!alvos.length) return alerta("Nenhum ponto nas categorias marcadas.");
+  document.getElementById("stats").innerHTML = "Calculando…";
+  if (document.getElementById("porEstrada").checked) {
+    if (!Estradas.pronto) return alerta("Prepare o mapa de estradas primeiro (botão acima), ou desmarque “Seguir as estradas”.");
+    return gerarRotaEstrada(alvos);
+  }
+  setTimeout(() => {
+    const P = [proj(...inicio), ...alvos.map(l => proj(l[3], l[4]))];
+    let ord = vizinhoMaisProximo(P);
+    ord = doisOpt(P, ord, 2500);
+    ord = orOpt(P, ord, 2000);
+    ord = doisOpt(P, ord, 1000);
+    const seq = ord.slice(1).map(i => alvos[i - 1]);
+    let total = 0; for (let i = 1; i < ord.length; i++) total += dist(P[ord[i - 1]], P[ord[i]]);
+    desenharRota(seq);
+    const nn = (() => { const o = vizinhoMaisProximo(P); let t = 0; for (let i = 1; i < o.length; i++) t += dist(P[o[i - 1]], P[o[i]]); return t; })();
+    document.getElementById("stats").innerHTML = `<b>${seq.length}</b> pontos na rota · <b>${(100 * (1 - total / nn)).toFixed(0)}%</b> mais curta que ir sempre no mais próximo. Distância em linha reta (não segue ruas).`;
+  }, 30);
+}
+
+const FASES = { distancias: "Medindo distâncias pelas ruas", ordem: "Otimizando a ordem", tracado: "Traçando o caminho nas ruas" };
+async function gerarRotaEstrada(alvos) {
+  const btn = document.getElementById("btnRota"); btn.disabled = true;
+  try {
+    const r = await Estradas.rota(map, [inicio, ...alvos.map(l => [l[3], l[4]])], m => {
+      document.getElementById("stats").innerHTML = `${FASES[m.fase] || m.fase}… ${m.total > 1 ? Math.round(100 * m.feito / m.total) + "%" : ""}`;
+    });
+    const seq = r.ordem.slice(1).map(i => alvos[i - 1]);
+    desenharRota(seq, r.trechos);
+    const falhos = r.trechos.filter(t => !t).length;
+    document.getElementById("stats").innerHTML = `<b>${seq.length}</b> pontos na rota, seguindo as ruas · <b>${Math.max(0, 100 * (1 - r.total / r.nn)).toFixed(0)}%</b> mais curta que ir sempre no mais próximo.`
+      + (falhos ? `<br><span class="aviso">${falhos} trecho(s) sem caminho por terra: desenhados em linha tracejada (barco/voo).</span>` : "");
+  } catch (e) { alerta("Erro na rota: " + e.message); }
+  btn.disabled = false;
+}
+
+function desenharRota(seq, trechos) {
+  camRota.clearLayers(); camNums.clearLayers();
+  const pts = [inicio, ...seq.map(l => [l[3], l[4]])];
+  if (trechos) {
+    trechos.forEach((t, i) => {
+      if (t) L.polyline(t, { color: "#3fd6e8", weight: 4, opacity: .9 }).addTo(camRota);
+      else L.polyline([pts[i], pts[i + 1]], { color: "#ffcf5c", weight: 3, opacity: .9, dashArray: "8 8" }).addTo(camRota);
+    });
+  } else L.polyline(pts, { color: "#3fd6e8", weight: 3, opacity: .85 }).addTo(camRota);
+  if (document.getElementById("mostrarNums").checked) {
+    seq.forEach((l, i) => L.marker([l[3], l[4]], { interactive: false, icon: L.divIcon({ className: "num", html: i + 1, iconSize: [22, 16], iconAnchor: [11, -6] }) }).addTo(camNums));
+  }
+  const lista = document.getElementById("lista"); lista.innerHTML = "";
+  seq.slice(0, 60).forEach((l, i) => {
+    const info = catInfo.get(l[1]);
+    const d = document.createElement("div");
+    d.innerHTML = `<b>${i + 1}.</b> <span class="dot" style="display:inline-block;background:${info.color}"></span> ${l[2]} <span class="sub">· ${info.title}</span>`;
+    d.onclick = () => map.setView([l[3], l[4]], Math.max(map.getZoom(), 14));
+    lista.appendChild(d);
+  });
+  if (seq.length > 60) lista.insertAdjacentHTML("beforeend", `<span class="sub">… e mais ${seq.length - 60}</span>`);
+}
+
+function alerta(t) { document.getElementById("stats").innerHTML = `<span class="aviso">${t}</span>`; }
+
+// ---------- UI ----------
+document.getElementById("btnPadrao").onclick = () => { if (dados) { selecaoPadrao(); montarFiltros(); desenharPontos(); } };
+document.getElementById("btnNada").onclick = () => { sel = new Set(); salvarSel(); if (dados) { montarFiltros(); desenharPontos(); } };
+document.getElementById("btnRota").onclick = gerarRota;
+document.getElementById("btnTiles").onclick = trocarTiles;
+function statusEstradas(t) { document.getElementById("estStatus").innerHTML = t; }
+document.getElementById("btnEstradas").onclick = async () => {
+  const b = document.getElementById("btnEstradas"); b.disabled = true;
+  try {
+    const falhas = await Estradas.construir(m => statusEstradas(`Lendo o mapa… ${Math.round(100 * m.feito / m.total)}% (${m.feito}/${m.total} imagens)`));
+    statusEstradas(`Mapa de estradas <b>pronto</b>${falhas ? ` (${falhas} imagens falharam)` : ""}. Fica salvo neste navegador.`);
+    b.textContent = "Refazer mapa de estradas";
+  } catch (e) { statusEstradas('<span class="aviso">Falhou: ' + e.message + '</span>'); }
+  b.disabled = false;
+};
+let camGrade = null;
+document.getElementById("btnVerEstradas").onclick = async () => {
+  if (camGrade) { camGrade.remove(); camGrade = null; return; }
+  camGrade = await Estradas.camadaGrade(map);
+  if (camGrade) camGrade.addTo(map); else statusEstradas("Prepare o mapa de estradas primeiro.");
+};
+Estradas.iniciarDoCache().then(ok => {
+  if (ok) { statusEstradas("Mapa de estradas <b>pronto</b> (salvo neste navegador)."); document.getElementById("btnEstradas").textContent = "Refazer mapa de estradas"; }
+  else statusEstradas("Ainda não preparado. Clique em <b>Preparar mapa de estradas</b> (uma vez só, ~1 min).");
+}).catch(e => statusEstradas("Erro: " + e.message));
+document.getElementById("btnLimparRota").onclick = () => { camRota.clearLayers(); camNums.clearLayers(); document.getElementById("lista").innerHTML = '<span class="sub">—</span>'; };
+document.getElementById("btnZerar").onclick = () => { if (confirm("Zerar todos os pontos coletados?")) { feitos = new Set(); salvarFeitos(); desenharPontos(); } };
+document.getElementById("ocultarFeitos").onchange = () => {};
+
+// ---------- início ----------
+async function inicializar() {
+  try {
+    const response = await fetch("./mappoints.json");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    carregarDados(await response.json());
+    desenharInicio();
+  } catch (error) {
+    console.error(error);
+    document.getElementById("semDados").textContent = "Erro ao carregar mappoints.json: " + error.message;
+  }
+}
+inicializar();
+if (window.__teste) window.__teste({ carregarDados, gerarRota, setInicio: v => { inicio = v; desenharInicio(); } });
+</script>
+</body>
+</html>
