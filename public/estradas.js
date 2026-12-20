@@ -3,7 +3,9 @@
 // Como funciona:
 //  1. Lê os 1024 tiles do mapa (zoom 13) no navegador e classifica cada célula de 4x4 px
 //     em estrada (1), terra (2) ou água (0, intransponível). Pontes aparecem como estrada.
-//  2. Salva essa grade (2048 x 2048) no IndexedDB: só precisa ser feito uma vez.
+//  2. A grade (2048 x 2048) já vem pronta no site, em estradas.bin.gz (gerada por
+//     tools/gerar_estradas.py). O botão "Refazer" ainda lê os tiles no navegador e
+//     guarda o resultado no IndexedDB, caso o mapa mude antes de gerar o arquivo de novo.
 //  3. Para gerar a rota: distâncias reais por estrada entre cada ponto e seus vizinhos
 //     (Dijkstra limitado), ordem otimizada (vizinho mais próximo + 2-opt + Or-opt) e o
 //     traçado de cada trecho pelas ruas (A*).
@@ -13,6 +15,23 @@ const Estradas = (() => {
   const Z = 13, T0 = 4064, NT = 32, CELL = 4, W = (NT * 256) / CELL; // 2048
   const URL_TILE = "https://tiles.mapgenie.io/games/grand-theft-auto-6/leonida/day-v2/{z}/{y}/{x}.jpg";
   const CHAVE = "grade-v1";
+  const ARQUIVO = "estradas.bin.gz";
+
+  // Grade pronta do site. Aceita o arquivo ainda compactado ou já descompactado pelo servidor.
+  async function baixarGrade() {
+    const r = await fetch(ARQUIVO); if (!r.ok) throw new Error("HTTP " + r.status);
+    let buf = new Uint8Array(await r.arrayBuffer());
+    if (buf[0] === 0x1f && buf[1] === 0x8b) {
+      const st = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
+      buf = new Uint8Array(await new Response(st).arrayBuffer());
+    }
+    if (buf.length !== W * W) throw new Error("grade com tamanho inesperado");
+    return buf;
+  }
+  async function gradeDisponivel() {
+    try { return await baixarGrade(); } catch (e) { console.warn("estradas.bin.gz indisponível:", e); }
+    return await idbGet(CHAVE);
+  }
 
   // ---------- código do worker ----------
   const codigoWorker = `
@@ -171,7 +190,7 @@ const Estradas = (() => {
   async function idbDel(k) { const db = await abrir(); return new Promise(res => { const t = db.transaction("kv", "readwrite"); t.objectStore("kv").delete(k); t.oncomplete = () => res(); }); }
 
   // ---------- API ----------
-  let worker = null, pronto = false, ouvinte = null;
+  let worker = null, pronto = false, ouvinte = null, gradeAtual = null;
   function novoWorker() {
     if (worker) worker.terminate();
     worker = new Worker(URL.createObjectURL(new Blob([codigoWorker], { type: "text/javascript" })));
@@ -188,13 +207,13 @@ const Estradas = (() => {
   return {
     get pronto() { return pronto; },
     async iniciarDoCache() {
-      const g = await idbGet(CHAVE); if (!g) return false;
+      const g = await gradeDisponivel(); if (!g) return false; gradeAtual = g;
       novoWorker(); const p = esperar(m => m.tipo === "pronto"); worker.postMessage({ tipo: "carregar", grade: g }); await p; pronto = true; return true;
     },
     async construir(aoProgresso) {
       novoWorker(); const p = esperar(m => m.tipo === "grade", aoProgresso);
       worker.postMessage({ tipo: "construir", url: URL_TILE });
-      const m = await p; await idbSet(CHAVE, m.grade);
+      const m = await p; await idbSet(CHAVE, m.grade); gradeAtual = m.grade;
       const p2 = esperar(x => x.tipo === "pronto"); worker.postMessage({ tipo: "carregar", grade: m.grade }); await p2;
       pronto = true; return m.falhas;
     },
@@ -208,7 +227,7 @@ const Estradas = (() => {
     },
     // Para depurar: desenha a grade sobre o mapa
     async camadaGrade(map) {
-      const g = await idbGet(CHAVE); if (!g) return null;
+      const g = gradeAtual; if (!g) return null;
       const cv = document.createElement("canvas"); cv.width = W; cv.height = W; const cx = cv.getContext("2d"); const im = cx.createImageData(W, W);
       for (let i = 0; i < g.length; i++) { const t = g[i]; if (t === 1) { im.data[i * 4] = 255; im.data[i * 4 + 1] = 60; im.data[i * 4 + 2] = 160; im.data[i * 4 + 3] = 220; } else if (t === 0) { im.data[i * 4 + 2] = 120; im.data[i * 4 + 3] = 70; } }
       cx.putImageData(im, 0, 0);

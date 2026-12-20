@@ -1,0 +1,159 @@
+# GTA VI · Rota de colecionáveis
+
+🇧🇷 Português · [🇺🇸 English](#english)
+
+Site que monta a **rota mais curta** para coletar os itens do mapa de Leonida (GTA VI). Você escolhe as categorias, marca onde está no mapa e o site calcula a ordem de visita **seguindo as ruas**. Depois é só apertar **Começar rota** e ir marcando cada ponto como concluído enquanto joga.
+
+![Rota de 329 pontos seguindo as ruas, com o painel de filtros](docs/prints/rota-desktop.jpg)
+
+## Prints
+
+**Modo navegação ("Começar rota")**: o trecho até o ponto atual fica em destaque, e o Concluído leva ao próximo.
+
+![Modo navegação no desktop](docs/prints/navegacao-desktop.jpg)
+
+**Celular**: navegação, menu aberto e interface em inglês.
+
+![Site no celular: navegação, menu e versão em inglês](docs/prints/celular.jpg)
+
+## Funcionalidades
+
+- **Rota otimizada pelas ruas**: distâncias reais pela malha de estradas (Dijkstra + A\*), com a ordem otimizada por vizinho mais próximo, 2-opt e Or-opt. Os trechos sem caminho por terra aparecem tracejados (barco ou voo).
+- **Modo navegação ("Começar rota")**: um cartão mostra o ponto atual, e **Concluído** marca o ponto e leva o mapa até o próximo. Dá para pular ou voltar, e o progresso fica salvo se a página recarregar. No PC há atalhos: `Enter` conclui, `→` pula e `←` volta.
+- **Filtros no estilo MapGenie**: categorias em grade com ícone, contagem e busca, e um clique no título liga ou desliga o grupo inteiro.
+- **Ícones próprios** para cada categoria, desenhados em SVG e renderizados no canvas (continua rápido com mais de 4 mil pontos).
+- **Progresso salvo** no navegador (`localStorage`), incluindo os pontos coletados, a rota e a posição na navegação.
+- **Celular**: mapa em tela cheia, barra no topo e menu lateral deslizante.
+- **Português e inglês**, com troca instantânea pelo seletor PT | EN. O idioma inicial segue o do navegador.
+
+## Rodar localmente
+
+É um site estático, sem build. Qualquer servidor HTTP serve:
+
+```bash
+python -m http.server 5173 -d public
+```
+
+Abra http://localhost:5173. Para testar no celular, use o IP do computador na mesma rede (ex.: `http://192.168.0.10:5173`).
+
+## Publicar (Firebase Hosting)
+
+O projeto já está configurado (`firebase.json` publica a pasta `public/`):
+
+```bash
+firebase deploy --only hosting
+```
+
+## Estrutura
+
+| Arquivo | O que faz |
+|---|---|
+| `public/index.html` | Interface, mapa (Leaflet), filtros, cálculo da rota e modo navegação |
+| `public/estradas.js` | Roteamento pelas ruas, executado num Web Worker |
+| `public/estradas.bin.gz` | Grade de estradas pronta (2048×2048 células, ~70 KB) |
+| `public/icones.js` | Ícones SVG das categorias e o marcador em canvas |
+| `public/i18n.js` | Textos em português e inglês |
+| `public/mappoints.json` | Categorias e pontos do mapa |
+| `tools/gerar_estradas.py` | Gera o `estradas.bin.gz` a partir dos tiles do mapa |
+
+### Atualizar o mapa de estradas
+
+A grade de estradas vem pronta no site, então ninguém precisa "preparar" nada no navegador. Se o mapa do jogo mudar, gere de novo (precisa de Python 3 e [Pillow](https://pypi.org/project/pillow/)):
+
+```bash
+python tools/gerar_estradas.py
+```
+
+O script baixa os 1024 tiles do zoom 13 e classifica cada célula de 4×4 px como estrada, terra ou água, com a mesma regra de `estradas.js`.
+
+### Adicionar um idioma
+
+Copie o bloco `pt` de `public/i18n.js` com a sigla nova (ex.: `es`), traduza os textos e acrescente um botão `<button data-lang="es">ES</button>` nos dois seletores `.idiomas` do `index.html`.
+
+## Créditos e aviso
+
+- Imagens do mapa e dados dos pontos: [MapGenie](https://mapgenie.io/grand-theft-auto-6/maps/leonida).
+- Mapa interativo: [Leaflet](https://leafletjs.com/). Fonte: [Oswald](https://fonts.google.com/specimen/Oswald).
+- Projeto de fã, sem relação com a Rockstar Games, a Take-Two ou o MapGenie. *Grand Theft Auto* é marca da Take-Two Interactive.
+
+---
+
+<a id="english"></a>
+
+# GTA VI · Collectibles Route
+
+🇺🇸 English · [🇧🇷 Português](#gta-vi--rota-de-colecionáveis)
+
+A website that builds the **shortest route** to collect the items on the Leonida map (GTA VI). Pick the categories, mark where you are on the map, and the site works out the visiting order **following the roads**. Then hit **Start route** and mark each point as done while you play.
+
+![A 329-point route following the roads, with the filter panel](docs/prints/rota-desktop.jpg)
+
+## Screenshots
+
+**Navigation mode ("Start route")**: the leg to the current point is highlighted, and Done moves on to the next one.
+
+![Navigation mode on desktop](docs/prints/navegacao-desktop.jpg)
+
+**Mobile**: navigation, open menu and the English interface.
+
+![The site on a phone: navigation, menu and English version](docs/prints/celular.jpg)
+
+## Features
+
+- **Road-aware route**: real distances over the road network (Dijkstra + A\*), with the order optimized by nearest neighbour, 2-opt and Or-opt. Legs with no land path are dashed (boat or flight).
+- **Navigation mode ("Start route")**: a card shows the current point, and **Done** marks it and moves the map to the next one. You can skip or go back, and progress survives a page reload. Desktop shortcuts: `Enter` done, `→` skip, `←` back.
+- **MapGenie-style filters**: categories in a grid with icon, count and search, and clicking a group title toggles the whole group.
+- **Custom icons** for each category, drawn as SVG and rendered on canvas (stays fast with 4,000+ points).
+- **Progress saved** in the browser (`localStorage`): collected points, the route and the navigation position.
+- **Mobile**: full-screen map, top bar and slide-in side menu.
+- **Portuguese and English**, switched instantly with the PT | EN selector. The initial language follows the browser.
+
+## Run locally
+
+It is a static site with no build step. Any HTTP server works:
+
+```bash
+python -m http.server 5173 -d public
+```
+
+Open http://localhost:5173. To test on a phone, use the computer's IP on the same network (e.g. `http://192.168.0.10:5173`).
+
+## Deploy (Firebase Hosting)
+
+Already configured (`firebase.json` publishes the `public/` folder):
+
+```bash
+firebase deploy --only hosting
+```
+
+## Structure
+
+| File | What it does |
+|---|---|
+| `public/index.html` | UI, map (Leaflet), filters, route calculation and navigation mode |
+| `public/estradas.js` | Road routing, run in a Web Worker |
+| `public/estradas.bin.gz` | Prebuilt road grid (2048×2048 cells, ~70 KB) |
+| `public/icones.js` | Category SVG icons and the canvas marker |
+| `public/i18n.js` | Portuguese and English strings |
+| `public/mappoints.json` | Map categories and points |
+| `tools/gerar_estradas.py` | Builds `estradas.bin.gz` from the map tiles |
+
+### Updating the road map
+
+The road grid ships with the site, so nobody has to "prepare" anything in the browser. If the game map changes, rebuild it (needs Python 3 and [Pillow](https://pypi.org/project/pillow/)):
+
+```bash
+python tools/gerar_estradas.py
+```
+
+The script downloads the 1024 tiles at zoom 13 and classifies each 4×4 px cell as road, land or water, using the same rule as `estradas.js`.
+
+### Adding a language
+
+Copy the `pt` block in `public/i18n.js` under a new code (e.g. `es`), translate the strings, and add a `<button data-lang="es">ES</button>` to both `.idiomas` selectors in `index.html`.
+
+## Credits and disclaimer
+
+- Map imagery and point data: [MapGenie](https://mapgenie.io/grand-theft-auto-6/maps/leonida).
+- Interactive map: [Leaflet](https://leafletjs.com/). Font: [Oswald](https://fonts.google.com/specimen/Oswald).
+- Fan project, not affiliated with Rockstar Games, Take-Two or MapGenie. *Grand Theft Auto* is a trademark of Take-Two Interactive.

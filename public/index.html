@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1e1b28">
+<title>GTA 6 · Rota de colecionáveis</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="estradas.js?v=4"></script>
+<script src="icones.js?v=4"></script>
+<script src="i18n.js?v=1"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&display=swap">
+<style>
+  :root {
+    --bg:#14121b; --txt:#fffafa; --sub:#f1d9ec; --suave:#e9c9e2b0; --rosa:#ff5fae; --ciano:#7ff0ff;
+    --creme:#fff9cb; --pessego:#ffd4a8; --pilula:rgba(255,160,206,.25); --pilula-h:rgba(255,160,206,.42);
+    --fundo-campo:rgba(30,8,36,.28); --linha:rgba(255,255,255,.14);
+    --grad:linear-gradient(202deg,#955d8d 0%,#855381 30%,#78487a 65%,#6a3e6c 100%);
+    --cond:"Oswald","Arial Narrow",sans-serif;
+  }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; overflow:hidden; background:var(--bg); color:var(--txt); font:14px/1.4 system-ui,"Segoe UI",sans-serif; }
+  #map { position:fixed; inset:0; background:#2f90b0; }
+
+  /* ---------- painel lateral ---------- */
+  aside { position:fixed; z-index:1000; top:18px; left:18px; bottom:18px; width:360px; border-radius:22px; background:var(--grad);
+    box-shadow:0 10px 40px #0007; transition:transform .28s ease; display:flex; flex-direction:column; }
+  aside::before { content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+    background:radial-gradient(120% 60% at 100% 100%,rgba(255,120,170,.22),transparent 60%),radial-gradient(90% 40% at 0% 0%,rgba(255,240,200,.12),transparent 70%); }
+  .rolagem { position:relative; flex:1; overflow:auto; border-radius:inherit; padding:22px 20px 26px; scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.3) transparent; overscroll-behavior:contain; }
+  body.painel-fechado aside { transform:translateX(calc(-100% - 18px)); }
+  #btnRecolher { position:absolute; top:26px; right:-30px; width:30px; height:44px; padding:0; border-radius:0 14px 14px 0; background:#7d4c7d;
+    color:var(--txt); border:0; font-size:18px; cursor:pointer; box-shadow:4px 2px 10px #0005; }
+  #btnRecolher:hover { background:#8f5a8d; }
+  body.painel-fechado #btnRecolher span { display:inline-block; transform:rotate(180deg); }
+
+  .cabeca { text-align:center; margin-bottom:16px; }
+  .marca { font:700 46px/1 var(--cond); letter-spacing:.04em; color:var(--creme); text-shadow:0 3px 0 #c2508f, 0 6px 18px #0006; }
+  .marca small { display:block; font:600 19px/1.15 var(--cond); letter-spacing:.06em; margin-top:8px; text-shadow:none; }
+  .cabeca p { margin:8px 6px 0; color:var(--sub); font-size:12.5px; }
+
+  button { font:inherit; color:var(--txt); cursor:pointer; }
+  .pilula { background:var(--pilula); border:0; border-radius:999px; padding:9px 14px; font:500 14px/1.2 var(--cond); letter-spacing:.03em; transition:background .15s; }
+  .pilula:hover { background:var(--pilula-h); }
+  .pilula.pri { background:linear-gradient(90deg,#ff5fae,#ff8a7a); color:#fff; font-weight:600; box-shadow:0 3px 12px rgba(255,80,150,.4); }
+  .pilula.pri:hover { filter:brightness(1.08); }
+  .pilula:disabled { opacity:.55; cursor:default; }
+  .linha { display:flex; gap:8px; margin:8px 0; } .linha > * { flex:1; }
+
+  .busca { position:relative; margin:12px 0 4px; }
+  .busca input { width:100%; height:44px; border:0; border-radius:999px; background:var(--fundo-campo); color:var(--txt); padding:0 44px 0 18px; font:15px system-ui,sans-serif; outline:none; }
+  .busca input::placeholder { color:var(--suave); }
+  .busca input:focus { box-shadow:0 0 0 2px rgba(255,212,168,.6); }
+  .busca svg { position:absolute; right:16px; top:13px; width:18px; height:18px; stroke:var(--sub); fill:none; stroke-width:2; pointer-events:none; }
+
+  details.secao { margin-top:14px; }
+  details.secao > summary { list-style:none; cursor:pointer; display:flex; align-items:center; gap:10px; padding:6px 0; font:500 23px/1.1 var(--cond); color:var(--txt); user-select:none; }
+  details.secao > summary::-webkit-details-marker { display:none; }
+  details.secao > summary::before { content:"+"; width:14px; text-align:center; color:var(--sub); font-weight:400; }
+  details.secao[open] > summary::before { content:"–"; }
+  details.secao > summary .extra { margin-left:auto; font:13px system-ui,sans-serif; color:var(--sub); }
+
+  .sub { color:var(--sub); font-size:12.5px; }
+  .aviso { color:#ffe08a; font-size:12.5px; }
+  .cartao { background:var(--fundo-campo); border-radius:14px; padding:10px 12px; margin:8px 0; }
+  #stats { font-size:13px; } #stats b { color:var(--ciano); }
+
+  .chave { display:flex; align-items:center; gap:10px; padding:6px 2px; cursor:pointer; font-size:13.5px; }
+  .chave input { appearance:none; -webkit-appearance:none; flex:none; width:38px; height:22px; border-radius:999px; background:rgba(0,0,0,.3); position:relative; cursor:pointer; transition:background .2s; margin:0; }
+  .chave input::after { content:""; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#f3dff0; transition:transform .2s; }
+  .chave input:checked { background:var(--rosa); } .chave input:checked::after { transform:translateX(16px); background:#fff; }
+
+  .titulo-lista { font:600 15px/1.2 var(--cond); letter-spacing:.05em; text-transform:uppercase; color:var(--pessego); margin:14px 0 6px; }
+  .lista { font-size:12.5px; max-height:220px; overflow:auto; border-radius:12px; background:var(--fundo-campo); padding:4px 6px; }
+  .lista div { padding:5px 6px; border-radius:8px; cursor:pointer; display:flex; align-items:center; gap:6px; }
+  .lista div:hover { background:rgba(255,255,255,.1); }
+  .lista .sub { font-size:11.5px; }
+
+  /* categorias no estilo de grade em 2 colunas */
+  .grupo { margin:12px 0 4px; }
+  .grupo-tit { display:flex; align-items:baseline; gap:8px; width:100%; background:none; border:0; padding:2px 0; text-align:left;
+    font:700 17px/1.15 var(--cond); letter-spacing:.02em; text-transform:uppercase; color:var(--pessego); }
+  .grupo-tit:hover { color:#ffe6cc; }
+  .grupo-tit .n { margin-left:auto; font:12px system-ui,sans-serif; color:var(--sub); text-transform:none; }
+  .grupo.todos-off .grupo-tit { opacity:.55; }
+  .cat-grade { display:grid; grid-template-columns:1fr 1fr; column-gap:10px; }
+  .cat-item { display:flex; align-items:center; gap:6px; min-width:0; background:none; border:0; padding:3px 2px; border-radius:6px; text-align:left;
+    font:500 13px/1.15 var(--cond); letter-spacing:.02em; text-transform:uppercase; color:var(--txt); transition:opacity .15s; }
+  .cat-item:hover { background:rgba(255,255,255,.08); }
+  .cat-item .nome { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .cat-item .n { font:11.5px system-ui,sans-serif; color:var(--sub); }
+  .cat-item.off { opacity:.42; }
+  .ico { width:18px; height:18px; flex:none; }
+  .vazio { color:var(--sub); font-size:13px; padding:10px 0; }
+
+  .rodape { margin-top:18px; padding-top:12px; border-top:1px solid var(--linha); font-size:11.5px; color:var(--suave); text-align:center; }
+
+  .leaflet-popup-content-wrapper { background:#7d4c7d; color:var(--txt); border-radius:14px; }
+  .leaflet-popup-tip { background:#7d4c7d; }
+  .leaflet-popup-content small { color:var(--sub); }
+  .leaflet-container a.leaflet-popup-close-button { color:var(--sub); }
+  .leaflet-bar a { background:#7d4c7d; color:#fff; border-color:rgba(255,255,255,.2) !important; }
+  .leaflet-bar a:hover { background:#8f5a8d; color:#fff; }
+  .leaflet-bar { border:0 !important; border-radius:14px !important; overflow:hidden; box-shadow:0 4px 14px #0006 !important; }
+
+  /* ---------- modo "Começar rota" ---------- */
+  #nav { position:fixed; z-index:1060; bottom:20px; left:calc(50% + 190px); transform:translateX(-50%); width:min(440px, calc(100vw - 420px));
+    background:var(--grad); border-radius:20px; padding:12px 14px 14px; box-shadow:0 10px 34px #0009; display:none; }
+  body.painel-fechado #nav { left:50%; width:min(440px, calc(100vw - 40px)); }
+  body.navegando #nav { display:block; }
+  #nav .topo-nav { display:flex; align-items:center; gap:8px; font:600 14px/1 var(--cond); letter-spacing:.05em; text-transform:uppercase; color:var(--pessego); }
+  #nav .topo-nav .cont { margin-left:auto; font:12px system-ui,sans-serif; color:var(--sub); text-transform:none; letter-spacing:0; }
+  #nav .x { width:30px; height:30px; border:0; border-radius:50%; background:var(--pilula); color:var(--txt); font-size:16px; line-height:1; padding:0; }
+  #nav .barra { height:6px; border-radius:6px; background:rgba(0,0,0,.25); margin:9px 0 11px; overflow:hidden; }
+  #nav .barra i { display:block; height:100%; width:0; border-radius:inherit; background:linear-gradient(90deg,#ff5fae,#ffd4a8); transition:width .3s; }
+  #nav .alvo-info { display:flex; align-items:center; gap:12px; min-height:44px; }
+  #nav .alvo-info img { width:42px; height:42px; flex:none; }
+  #nav .alvo-info .nome { font:600 19px/1.15 var(--cond); letter-spacing:.02em; }
+  #nav .alvo-info .cat { font-size:12.5px; color:var(--sub); margin-top:2px; }
+  #nav .dica { font-size:12.5px; color:#ffe08a; margin-top:8px; }
+  #nav .acoes { display:flex; gap:8px; margin-top:12px; }
+  #nav .acoes .pilula { flex:1; } #nav .acoes .pri { flex:2.2; font-size:17px; }
+  #nav .acoes .peq { flex:0 0 46px; padding:0; font-size:18px; }
+  #nav .atalhos { margin-top:8px; text-align:center; font-size:11px; color:var(--suave); }
+  .alvo-pulso { pointer-events:none; }
+  .alvo-pulso span { position:absolute; inset:0; border-radius:50%; border:3px solid #ff5fae; box-shadow:0 0 12px #ff5fae; animation:pulso 1.4s ease-out infinite; }
+  .alvo-pulso span + span { animation-delay:.7s; }
+  @keyframes pulso { from { transform:scale(.55); opacity:1; } to { transform:scale(1.6); opacity:0; } }
+  .lista div.atual { background:rgba(255,95,174,.35); }
+  .lista div.feito { opacity:.45; } .lista div.feito span:first-of-type { text-decoration:line-through; }
+  #btnComecar[hidden] { display:none; }
+  body.navegando [data-acao="comecar"] { display:none !important; }
+  aside #stats [data-acao="comecar"] { display:none; }   /* no painel já existe o botão da seção */
+
+  .idiomas { display:inline-flex; background:var(--fundo-campo); border-radius:999px; padding:3px; gap:2px; }
+  .idiomas button { border:0; background:none; border-radius:999px; padding:3px 10px; font:600 12px/1.4 var(--cond); letter-spacing:.06em; color:var(--sub); }
+  .idiomas button.ativo { background:var(--pilula-h); color:#fff; }
+  .cabeca { position:relative; } .cabeca .idiomas { position:absolute; top:-8px; right:-6px; }
+  #topo .idiomas { display:none; }
+
+  #topo, #veu, #resumo { display:none; }
+  .num { background:#000c; color:#fff; border:1px solid #fff8; border-radius:9px; font:10px/16px sans-serif; text-align:center; }
+
+  /* ---------- celular / tela estreita ---------- */
+  @media (max-width: 768px) {
+    html,body { font-size:15px; }
+    #topo { display:flex; align-items:center; gap:8px; position:fixed; z-index:1100; top:0; left:0; right:0;
+      height:calc(56px + env(safe-area-inset-top)); padding:env(safe-area-inset-top) 10px 0; background:var(--grad); box-shadow:0 2px 14px #0007; }
+    #topo .titulo { flex:1; min-width:0; font:700 21px/1 var(--cond); letter-spacing:.04em; color:var(--creme); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    #topo .titulo small { font:500 14px var(--cond); color:var(--sub); margin-left:6px; letter-spacing:.03em; }
+    #topo button { height:40px; min-width:40px; display:flex; align-items:center; justify-content:center; }
+    #topo .idiomas { display:inline-flex; } #topo .idiomas button { padding:5px 8px; min-height:0; height:auto; min-width:0; }
+    #topo .ham { width:40px; padding:0; border-radius:50%; background:var(--pilula); border:0; }
+    #topo .ham span, #topo .ham span::before, #topo .ham span::after { display:block; width:18px; height:2px; background:var(--txt); border-radius:2px; position:relative; transition:.2s; }
+    #topo .ham span::before, #topo .ham span::after { content:""; position:absolute; left:0; }
+    #topo .ham span::before { top:-6px; } #topo .ham span::after { top:6px; }
+    body.menu-aberto #topo .ham span { background:transparent; }
+    body.menu-aberto #topo .ham span::before { top:0; transform:rotate(45deg); }
+    body.menu-aberto #topo .ham span::after { top:0; transform:rotate(-45deg); }
+    #map { top:calc(56px + env(safe-area-inset-top)); }
+    aside { top:calc(56px + env(safe-area-inset-top)); left:0; bottom:0; width:min(90vw, 370px); border-radius:0 22px 22px 0;
+      transform:translateX(-102%); }
+    body.painel-fechado aside { transform:translateX(-102%); }
+    #btnRecolher { display:none; }
+    .rolagem { padding:16px 16px calc(28px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling:touch; }
+    .cabeca { display:none; }
+    body.menu-aberto aside { transform:none; }
+    #veu { display:block; position:fixed; inset:0; z-index:990; background:#0008; opacity:0; pointer-events:none; transition:opacity .25s; }
+    body.menu-aberto #veu { opacity:1; pointer-events:auto; }
+    .pilula { min-height:42px; }
+    .busca input { height:46px; font-size:16px; }
+    .chave { padding:8px 2px; font-size:14.5px; }
+    .cat-item { padding:7px 3px; font-size:14px; }
+    .ico { width:22px; height:22px; }
+    .lista { max-height:none; }
+    .lista div { padding:9px 6px; }
+    #resumo { display:block; position:fixed; z-index:1050; left:10px; right:10px; bottom:calc(12px + env(safe-area-inset-bottom));
+      background:#78487af2; border-radius:16px; padding:10px 40px 10px 14px; font-size:13px; box-shadow:0 6px 20px #0008; }
+    #resumo:empty, body.menu-aberto #resumo { display:none; }
+    #resumo b { color:var(--ciano); }
+    #resumo .fechar { position:absolute; top:4px; right:4px; width:32px; height:32px; padding:0; border:0; background:none; font-size:20px; color:var(--sub); }
+    .leaflet-bottom.leaflet-right { margin-bottom:calc(env(safe-area-inset-bottom)); }
+    body.tem-resumo .leaflet-bottom { bottom:76px; }
+    .leaflet-touch .leaflet-bar a { width:42px; height:42px; line-height:42px; }
+    .leaflet-popup-content { font-size:14px; }
+    .leaflet-popup-content button { padding:9px 12px !important; font-size:14px; }
+    #nav, body.painel-fechado #nav { left:8px; right:8px; width:auto; transform:none; bottom:calc(8px + env(safe-area-inset-bottom)); border-radius:18px; }
+    body.navegando #resumo { display:none; }
+    body.navegando .leaflet-bottom { bottom:200px; }
+    #nav .atalhos { display:none; }
+    #nav .acoes .pilula { min-height:50px; }
+  }
+</style>
+</head>
+<body>
+<div id="topo">
+  <button class="ham" id="btnMenu" data-i18n-aria="abrirMenu"><span></span></button>
+  <div class="titulo">GTA VI<small data-i18n="topoSub">Rota</small></div>
+  <div class="idiomas" role="group" data-i18n-aria="idioma"><button data-lang="pt">PT</button><button data-lang="en">EN</button></div>
+  <button class="pilula pri" id="btnRotaTopo" data-i18n="gerarRota">Gerar rota</button>
+</div>
+<div id="veu"></div>
+<div id="map"></div>
+<aside id="painel">
+  <button id="btnRecolher" data-i18n-title="recolher" data-i18n-aria="recolher"><span>‹</span></button>
+  <div class="rolagem">
+    <div class="cabeca">
+      <div class="idiomas" role="group" data-i18n-aria="idioma"><button data-lang="pt">PT</button><button data-lang="en">EN</button></div>
+      <div class="marca">GTA VI<small data-i18n="marcaSub">ROTA DE COLECIONÁVEIS</small></div>
+      <p data-i18n="intro">Clique no mapa onde você está e gere a rota que passa por todos os pontos marcados.</p>
+    </div>
+    <div class="linha">
+      <button class="pilula" id="btnTudo" data-i18n="mostrarTudo">Mostrar tudo</button>
+      <button class="pilula" id="btnNada" data-i18n="esconderTudo">Esconder tudo</button>
+    </div>
+    <div class="linha"><button class="pilula" id="btnPadrao" data-i18n="selecaoPedida">Seleção pedida</button></div>
+    <div id="semDados" class="aviso" data-i18n="carregandoPontos">Carregando pontos do mapa...</div>
+
+    <details class="secao" open>
+      <summary data-i18n="secRota">Rota</summary>
+      <div class="linha">
+        <button class="pilula pri" id="btnRota" data-i18n="gerarRota">Gerar rota</button>
+        <button class="pilula" id="btnLimparRota" data-i18n="apagarRota">Apagar rota</button>
+      </div>
+      <div class="cartao" id="stats">Clique no mapa para marcar sua posição.</div>
+      <div class="linha"><button class="pilula pri" id="btnComecar" data-acao="comecar" data-i18n="comecar" hidden>▶ Começar rota</button></div>
+      <label class="chave"><input type="checkbox" id="porEstrada" checked> <span data-i18n="porEstrada">Seguir as estradas (de carro)</span></label>
+      <label class="chave"><input type="checkbox" id="ocultarFeitos" checked> <span data-i18n="ocultarFeitos">Ignorar pontos já coletados</span></label>
+      <label class="chave"><input type="checkbox" id="mostrarNums" checked> <span data-i18n="mostrarNums">Numerar a ordem no mapa</span></label>
+      <div id="estStatus" class="sub">Mapa de estradas: carregando…</div>
+      <div class="titulo-lista" data-i18n="proximos">Próximos da rota</div>
+      <div class="lista" id="lista"><span class="sub">—</span></div>
+    </details>
+
+    <details class="secao" open>
+      <summary><span data-i18n="secLocais">Locais</span> <span class="extra" id="contSel"></span></summary>
+      <div class="busca">
+        <input id="busca" type="search" data-i18n-placeholder="busca" placeholder="Buscar categoria..." autocomplete="off">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+      </div>
+      <div id="cats"></div>
+    </details>
+
+    <details class="secao">
+      <summary data-i18n="secProgresso">Progresso</summary>
+      <div class="sub" data-i18n="progressoDica">Clique num ponto e marque “coletado”. Fica salvo neste navegador.</div>
+      <div class="linha"><button class="pilula" id="btnZerar" data-i18n="zerar">Zerar coletados</button></div>
+    </details>
+
+    <details class="secao">
+      <summary data-i18n="secAjustes">Ajustes</summary>
+      <div class="linha"><button class="pilula" id="btnTiles" data-i18n="tiles" data-i18n-title="tilesDica">Mapa embaralhado?</button></div>
+      <div class="linha">
+        <button class="pilula" id="btnVerEstradas" data-i18n="verEstradas">Ver estradas</button>
+        <button class="pilula" id="btnEstradas" data-i18n="refazer" data-i18n-title="refazerDica">Refazer estradas</button>
+      </div>
+    </details>
+
+    <div class="rodape" data-i18n="rodape">Mapa e pontos: MapGenie · Ícones e rota: este site</div>
+  </div>
+</aside>
+<div id="resumo"></div>
+<div id="nav" role="region" data-i18n-aria="navRegiao">
+  <div class="topo-nav"><span id="navPasso"></span><span class="cont" id="navCont"></span><button class="x" id="navFechar" data-i18n-title="navFechar">✕</button></div>
+  <div class="barra"><i id="navBarra"></i></div>
+  <div class="alvo-info"><img id="navIco" alt=""><div><div class="nome" id="navNome"></div><div class="cat" id="navCat"></div></div></div>
+  <div class="dica" id="navDica" hidden></div>
+  <div class="acoes">
+    <button class="pilula peq" id="navAnt" data-i18n-title="navAnt">‹</button>
+    <button class="pilula" id="navPular" data-i18n="pular" data-i18n-title="navPular">Pular</button>
+    <button class="pilula pri" id="navOk" data-i18n-title="navOk">✓ Concluído</button>
+  </div>
+  <div class="atalhos" data-i18n="atalhos">Atalhos: Enter = concluído · → pular · ← anterior</div>
+</div>
+
+
+
+<script>
+// ---------- configuração ----------
+// Grupos e categorias pedidos: basquete, stunts, operações ilegais, WAiNK e colecionáveis.
+const GRUPOS_PADRAO = ["Stunts","Illegal Operations","WAiNK Locations","Collectible Cards","Kenton's Treasures","AHOL Street Art - Geographies of Trash","Exploration"];
+const CATS_PADRAO_EXTRA = ["Basketball Hoop"];
+const TILES_A = "https://tiles.mapgenie.io/games/grand-theft-auto-6/leonida/day-v2/{z}/{y}/{x}.jpg";
+const TILES_B = "https://tiles.mapgenie.io/games/grand-theft-auto-6/leonida/day-v2/{z}/{x}/{y}.jpg";
+const LS = { dados:"gta6rota.dados", sel:"gta6rota.sel", feitos:"gta6rota.feitos", ini:"gta6rota.inicio" };
+
+// ---------- estado ----------
+let dados = null;                       // {groups, locs}
+let sel = new Set(JSON.parse(localStorage.getItem(LS.sel) || "null") || []);
+let feitos = new Set(JSON.parse(localStorage.getItem(LS.feitos) || "[]"));
+let inicio = JSON.parse(localStorage.getItem(LS.ini) || "null");
+const catInfo = new Map();              // id -> {title,color}
+const locPorId = new Map();             // id do ponto -> linha de dados.locs
+// Rota gerada (salva para sobreviver a recarregar a página) e posição na navegação.
+let rotaAtual = JSON.parse(localStorage.getItem("gta6rota.rota") || "null");   // {ids, trechos, inicio}
+let nav = JSON.parse(localStorage.getItem("gta6rota.nav") || "null") || { ativo: false, idx: 0 };
+const salvarNav = () => localStorage.setItem("gta6rota.nav", JSON.stringify(nav));
+
+// ---------- mapa ----------
+const map = L.map("map", { minZoom: 8, maxZoom: 17, zoomControl: true, preferCanvas: true }).setView([0.6, -0.55], 10);
+const optTiles = { minZoom: 8, maxZoom: 17, maxNativeZoom: 16, noWrap: true, attribution: t("atribuicao") };
+let tiles = L.tileLayer(localStorage.getItem("gta6rota.tiles") === "B" ? TILES_B : TILES_A, optTiles).addTo(map);
+function trocarTiles() { const b = localStorage.getItem("gta6rota.tiles") !== "B"; localStorage.setItem("gta6rota.tiles", b ? "B" : "A"); tiles.setUrl(b ? TILES_B : TILES_A); }
+const camPontos = L.layerGroup().addTo(map), camRota = L.layerGroup().addTo(map), camNums = L.layerGroup().addTo(map);
+let marcaInicio = null;
+const render = L.canvas({ padding: 0.3, tolerance: window.matchMedia("(pointer: coarse)").matches ? 8 : 2 });
+
+map.on("click", e => { if (nav.ativo) return; inicio = [e.latlng.lat, e.latlng.lng]; localStorage.setItem(LS.ini, JSON.stringify(inicio)); desenharInicio(); });
+function desenharInicio() {
+  if (marcaInicio) marcaInicio.remove();
+  if (!inicio) return;
+  marcaInicio = L.circleMarker(inicio, { radius: 9, color: "#fff", weight: 3, fillColor: "#ff4fa3", fillOpacity: 1 }).addTo(map).bindTooltip(t("voceAqui"));
+  if (!rotaAtual) setStats(() => t("posMarcada"));   // com rota pronta, o resumo dela fica
+}
+
+// ---------- dados ----------
+function carregarDados(obj) {
+  if (!obj || !Array.isArray(obj.locs) || !Array.isArray(obj.groups)) throw new Error("Formato inválido.");
+  dados = obj; catInfo.clear(); locPorId.clear(); dados.locs.forEach(l => locPorId.set(l[0], l));
+  dados.groups.forEach(g => g.cats.forEach(c => catInfo.set(c.id, { title: c.title, color: "#" + (c.color || "ffffff"), grupo: g.title })));
+  if (!localStorage.getItem(LS.sel)) selecaoPadrao();
+  document.getElementById("semDados").style.display = "none";
+  const lista = []; dados.groups.forEach(g => g.cats.forEach(c => lista.push({ id: c.id, title: c.title, grupo: g.title, colorCru: c.color })));
+  return Icones.preparar(lista).then(() => {
+    catInfo.forEach((v, id) => v.color = Icones.cor(id));
+    montarFiltros(); desenharPontos();
+    restaurarRota();
+  });
+}
+function selecaoPadrao() {
+  sel = new Set();
+  dados.groups.forEach(g => g.cats.forEach(c => { if (GRUPOS_PADRAO.includes(g.title) || CATS_PADRAO_EXTRA.includes(c.title)) sel.add(c.id); }));
+  salvarSel();
+}
+const salvarSel = () => localStorage.setItem(LS.sel, JSON.stringify([...sel]));
+const salvarFeitos = () => localStorage.setItem(LS.feitos, JSON.stringify([...feitos]));
+const contar = id => dados.locs.filter(l => l[1] === id).length;
+
+const norm = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const aoMudarSel = () => { salvarSel(); montarFiltros(); desenharPontos(); };
+function montarFiltros() {
+  const box = document.getElementById("cats"), termo = norm(document.getElementById("busca").value.trim());
+  box.innerHTML = "";
+  let algum = false;
+  dados.groups.forEach(g => {
+    let cats = g.cats.filter(c => contar(c.id) > 0);
+    if (termo && !norm(g.title).includes(termo)) cats = cats.filter(c => norm(c.title).includes(termo));
+    if (!cats.length) return;
+    algum = true;
+    const ligados = cats.filter(c => sel.has(c.id)).length;
+    const sec = document.createElement("div"); sec.className = "grupo" + (ligados ? "" : " todos-off");
+    const tit = document.createElement("button"); tit.className = "grupo-tit"; tit.title = t("grupoDica");
+    tit.innerHTML = `<span></span><span class="n">${ligados}/${cats.length}</span>`; tit.firstChild.textContent = g.title;
+    tit.onclick = () => { const ligar = ligados < cats.length; cats.forEach(c => ligar ? sel.add(c.id) : sel.delete(c.id)); aoMudarSel(); };
+    const grade = document.createElement("div"); grade.className = "cat-grade";
+    cats.forEach(c => {
+      const b = document.createElement("button"); b.className = "cat-item" + (sel.has(c.id) ? "" : " off"); b.title = c.title;
+      b.innerHTML = `<img class="ico" alt="" src="${Icones.src(c.id)}"><span class="nome"></span><span class="n">${contar(c.id)}</span>`;
+      b.querySelector(".nome").textContent = c.title;
+      b.onclick = () => { sel.has(c.id) ? sel.delete(c.id) : sel.add(c.id); aoMudarSel(); };
+      grade.appendChild(b);
+    });
+    sec.append(tit, grade); box.appendChild(sec);
+  });
+  if (!algum) box.innerHTML = `<div class="vazio">${t("nenhumaCat")}</div>`;
+  const nPts = dados.locs.filter(l => sel.has(l[1])).length;
+  document.getElementById("contSel").textContent = t("pontosVisiveis", { n: nPts });
+}
+
+function pontosAtivos() {
+  if (!dados) return [];
+  const ign = document.getElementById("ocultarFeitos").checked;
+  return dados.locs.filter(l => sel.has(l[1]) && !(ign && feitos.has(l[0])));
+}
+
+// Ícone cresce com o zoom (pequeno de longe para não virar uma massa de ícones).
+const tamIcone = () => { const z = map.getZoom(), t = z <= 9 ? 8 : z <= 10 ? 10 : z <= 12 ? 12 : 14; return celular() ? t + 1 : t; };
+map.on("zoomend", () => { const r = tamIcone(); camPontos.eachLayer(m => m.setRadius(r)); });
+function desenharPontos() {
+  camPontos.clearLayers();
+  if (!dados) return;
+  dados.locs.forEach(l => {
+    if (!sel.has(l[1])) return;
+    const info = catInfo.get(l[1]) || { color: "#fff", title: "?" };
+    const feito = feitos.has(l[0]);
+    const m = new L.IconeCanvas([l[3], l[4]], { renderer: render, radius: tamIcone(), img: Icones.img(l[1]), feito, bubblingMouseEvents: false });
+    m.bindPopup(() => {
+      const div = document.createElement("div");
+      div.innerHTML = `<b>${l[2]}</b><br><small>${info.grupo} › ${info.title}</small><br>`;
+      const b = document.createElement("button"); b.textContent = feitos.has(l[0]) ? t("desmarcarColetado") : t("marcarColetado");
+      b.className = "pilula pri"; b.style.marginTop = "8px";
+      b.onclick = () => {
+        map.closePopup();
+        if (nav.ativo && idAtual() === l[0] && !feitos.has(l[0])) return navConcluir();
+        feitos.has(l[0]) ? feitos.delete(l[0]) : feitos.add(l[0]); salvarFeitos(); desenharPontos(); redesenharRota(); atualizarNav();
+      };
+      div.appendChild(b); return div;
+    });
+    m.addTo(camPontos);
+  });
+}
+
+// ---------- rota ----------
+// Coordenadas em projeção Mercator (metros "do mapa"): distância euclidiana coerente com o que se vê.
+function proj(lat, lng) { const p = map.options.crs.project(L.latLng(lat, lng)); return [p.x, p.y]; }
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+function vizinhoMaisProximo(P) {           // P[0] é o início
+  const n = P.length, usado = new Uint8Array(n), ordem = [0]; usado[0] = 1;
+  for (let k = 1; k < n; k++) {
+    const u = P[ordem[ordem.length - 1]]; let best = -1, bd = Infinity;
+    for (let j = 1; j < n; j++) if (!usado[j]) { const d = dist(u, P[j]); if (d < bd) { bd = d; best = j; } }
+    usado[best] = 1; ordem.push(best);
+  }
+  return ordem;
+}
+// 2-opt em caminho aberto com o início fixo (sem voltar ao começo).
+function doisOpt(P, ord, limiteMs) {
+  const n = ord.length, t0 = performance.now(); let melhorou = true;
+  const D = (i, j) => dist(P[ord[i]], P[ord[j]]);
+  while (melhorou && performance.now() - t0 < limiteMs) {
+    melhorou = false;
+    for (let i = 0; i < n - 2; i++) {
+      if ((i & 63) === 0 && performance.now() - t0 > limiteMs) break;
+      for (let k = i + 2; k < n; k++) {
+        const antes = D(i, i + 1) + (k + 1 < n ? D(k, k + 1) : 0);
+        const depois = D(i, k) + (k + 1 < n ? D(i + 1, k + 1) : 0);
+        if (depois < antes - 1e-9) { // inverte ord[i+1..k]
+          for (let a = i + 1, b = k; a < b; a++, b--) { const t = ord[a]; ord[a] = ord[b]; ord[b] = t; }
+          melhorou = true;
+        }
+      }
+    }
+  }
+  return ord;
+}
+// Or-opt: move blocos de 1 a 3 pontos para a melhor posição.
+function orOpt(P, ord, limiteMs) {
+  const t0 = performance.now(); let melhorou = true;
+  const d = (a, b) => dist(P[a], P[b]);
+  while (melhorou && performance.now() - t0 < limiteMs) {
+    melhorou = false;
+    for (let tam = 1; tam <= 3; tam++) {
+      for (let i = 1; i + tam - 1 < ord.length; i++) {
+        if ((i & 31) === 0 && performance.now() - t0 > limiteMs) break;
+        const fim = i + tam - 1, ant = ord[i - 1], prox = fim + 1 < ord.length ? ord[fim + 1] : -1;
+        const a = ord[i], b = ord[fim];
+        const ganhoRem = d(ant, a) + (prox >= 0 ? d(b, prox) - d(ant, prox) : 0);
+        const bloco = ord.slice(i, fim + 1), resto = ord.slice(0, i).concat(ord.slice(fim + 1));
+        let bestPos = -1, bestCusto = ganhoRem - 1e-9, inv = false;
+        for (let j = 0; j < resto.length; j++) {
+          const x = resto[j], y = j + 1 < resto.length ? resto[j + 1] : -1;
+          const base = y >= 0 ? d(x, y) : 0;
+          const c1 = d(x, a) + (y >= 0 ? d(b, y) : 0) - base;
+          const c2 = d(x, b) + (y >= 0 ? d(a, y) : 0) - base;
+          if (c1 < bestCusto) { bestCusto = c1; bestPos = j; inv = false; }
+          if (c2 < bestCusto) { bestCusto = c2; bestPos = j; inv = true; }
+        }
+        if (bestPos >= 0) {
+          if (inv) bloco.reverse();
+          ord.length = 0; ord.push(...resto.slice(0, bestPos + 1), ...bloco, ...resto.slice(bestPos + 1));
+          melhorou = true;
+        }
+      }
+    }
+  }
+  return ord;
+}
+
+function gerarRota() {
+  if (!dados) return alerta("aguardePontos");
+  if (!inicio) return alerta("cliqueMapa");
+  const alvos = pontosAtivos();
+  if (!alvos.length) return alerta("nenhumPonto");
+  setStats(() => t("calculando"));
+  pararNav();
+  if (document.getElementById("porEstrada").checked) {
+    if (!Estradas.pronto) return alerta("estradasCarregando");
+    return gerarRotaEstrada(alvos);
+  }
+  setTimeout(() => {
+    const P = [proj(...inicio), ...alvos.map(l => proj(l[3], l[4]))];
+    let ord = vizinhoMaisProximo(P);
+    ord = doisOpt(P, ord, 2500);
+    ord = orOpt(P, ord, 2000);
+    ord = doisOpt(P, ord, 1000);
+    const seq = ord.slice(1).map(i => alvos[i - 1]);
+    let total = 0; for (let i = 1; i < ord.length; i++) total += dist(P[ord[i - 1]], P[ord[i]]);
+    desenharRota(seq);
+    const nn = (() => { const o = vizinhoMaisProximo(P); let t = 0; for (let i = 1; i < o.length; i++) t += dist(P[o[i - 1]], P[o[i]]); return t; })();
+    const p = (100 * (1 - total / nn)).toFixed(0);
+    setStats(() => t("rotaReta", { n: seq.length, p }) + btnComecarHtml());
+  }, 30);
+}
+
+async function gerarRotaEstrada(alvos) {
+  const btn = document.getElementById("btnRota"); btn.disabled = true;
+  try {
+    const r = await Estradas.rota(map, [inicio, ...alvos.map(l => [l[3], l[4]])], m => {
+      setStats(() => `${t("fase_" + m.fase)}… ${m.total > 1 ? Math.round(100 * m.feito / m.total) + "%" : ""}`);
+    });
+    const seq = r.ordem.slice(1).map(i => alvos[i - 1]);
+    desenharRota(seq, r.trechos);
+    const falhos = r.trechos.filter(t => !t).length;
+    const p = Math.max(0, 100 * (1 - r.total / r.nn)).toFixed(0);
+    setStats(() => t("rotaRuas", { n: seq.length, p })
+      + (falhos ? `<br><span class="aviso">${t("trechosFalhos", { n: falhos })}</span>` : "") + btnComecarHtml());
+  } catch (e) { alerta("erroRota", { e: e.message }); }
+  btn.disabled = false;
+}
+
+const btnComecarHtml = () => `<div style="margin-top:8px"><button class="pilula pri" data-acao="comecar" style="width:100%">${t("comecar")}</button></div>`;
+// Mensagens do cartão de resumo e do status das estradas guardam como foram montadas, para refazer ao trocar o idioma.
+let montarStats = () => t("statsInicial"), montarEst = () => t("estCarregando");
+function setStats(f) { montarStats = f; document.getElementById("stats").innerHTML = f(); }
+function statusEstradas(f) { montarEst = f; document.getElementById("estStatus").innerHTML = f(); }
+const arred = v => Math.round(v * 1e5) / 1e5;
+function desenharRota(seq, trechos) {
+  rotaAtual = {
+    ids: seq.map(l => l[0]), inicio,
+    trechos: trechos ? trechos.map(t => t ? t.map(p => [arred(p.lat ?? p[0]), arred(p.lng ?? p[1])]) : null) : null,
+  };
+  try { localStorage.setItem("gta6rota.rota", JSON.stringify(rotaAtual)); }
+  catch (e) { try { localStorage.setItem("gta6rota.rota", JSON.stringify({ ...rotaAtual, trechos: null })); } catch (e2) {} }
+  nav = { ativo: false, idx: 0 }; salvarNav();
+  redesenharRota();
+}
+const seqAtual = () => rotaAtual ? rotaAtual.ids.map(id => locPorId.get(id)).filter(Boolean) : [];
+const idAtual = () => rotaAtual && rotaAtual.ids[nav.idx];
+
+// Desenha a rota salva. Navegando: trechos já feitos ficam apagados e o trecho até o ponto atual fica em destaque.
+function redesenharRota() {
+  camRota.clearLayers(); camNums.clearLayers();
+  document.getElementById("btnComecar").hidden = !rotaAtual || nav.ativo;
+  if (!rotaAtual || !dados) return;
+  const seq = seqAtual(), trechos = rotaAtual.trechos, ini = rotaAtual.inicio || inicio;
+  const pts = [ini, ...seq.map(l => [l[3], l[4]])];
+  const estilo = i => !nav.ativo ? { color: "#3fd6e8", weight: 4, opacity: .9 }
+    : i < nav.idx ? { color: "#ffffff", weight: 3, opacity: .25 }
+    : i === nav.idx ? { color: "#ff5fae", weight: 7, opacity: 1 }
+    : { color: "#3fd6e8", weight: 3.5, opacity: .75 };
+  for (let i = 0; i < seq.length; i++) {
+    const t = trechos && trechos[i], e = estilo(i);
+    if (t) L.polyline(t, e).addTo(camRota);
+    else L.polyline([pts[i], pts[i + 1]], trechos ? { ...e, color: i === nav.idx && nav.ativo ? e.color : "#ffcf5c", dashArray: "8 8" } : e).addTo(camRota);
+  }
+  if (nav.ativo && seq[nav.idx]) {
+    const l = seq[nav.idx];
+    L.marker([l[3], l[4]], { interactive: false, icon: L.divIcon({ className: "alvo-pulso", html: "<span></span><span></span>", iconSize: [54, 54] }) }).addTo(camRota);
+  }
+  if (document.getElementById("mostrarNums").checked) {
+    seq.forEach((l, i) => { if (nav.ativo && i < nav.idx) return;
+      L.marker([l[3], l[4]], { interactive: false, icon: L.divIcon({ className: "num", html: i + 1, iconSize: [22, 16], iconAnchor: [11, -6] }) }).addTo(camNums); });
+  }
+  const lista = document.getElementById("lista"); lista.innerHTML = "";
+  const de = nav.ativo ? Math.max(0, nav.idx - 2) : 0;
+  seq.slice(de, de + 60).forEach((l, k) => {
+    const i = de + k, info = catInfo.get(l[1]);
+    const d = document.createElement("div");
+    d.className = (nav.ativo && i === nav.idx ? "atual " : "") + (feitos.has(l[0]) ? "feito" : "");
+    d.innerHTML = `<b>${i + 1}.</b><img class="ico" alt="" src="${Icones.src(l[1])}"><span>${l[2]} <span class="sub">· ${info.title}</span></span>`;
+    d.onclick = () => { fecharMenu(); if (nav.ativo) irPara(i); else map.setView([l[3], l[4]], Math.max(map.getZoom(), 14)); };
+    lista.appendChild(d);
+  });
+  if (seq.length > de + 60) lista.insertAdjacentHTML("beforeend", `<span class="sub">${t("eMais", { n: seq.length - de - 60 })}</span>`);
+}
+
+// ---------- navegação ("Começar rota") ----------
+function proximoPendente(de) { const ids = rotaAtual.ids; let i = de; while (i < ids.length && feitos.has(ids[i])) i++; return i; }
+function comecarNav() {
+  if (!rotaAtual || !rotaAtual.ids.length) return alerta("gereRota");
+  nav = { ativo: true, idx: proximoPendente(0) }; salvarNav();
+  document.body.classList.add("navegando"); abrirMenu(false);
+  redesenharRota(); atualizarNav(); focarAtual();
+}
+function pararNav() {
+  nav = { ativo: false, idx: 0 }; salvarNav();
+  document.body.classList.remove("navegando"); redesenharRota();
+}
+function irPara(i) {
+  nav.idx = Math.max(0, Math.min(i, rotaAtual.ids.length)); salvarNav();
+  redesenharRota(); atualizarNav(); focarAtual();
+}
+function navConcluir() {
+  const id = idAtual(); if (id === undefined) return;
+  feitos.add(id); salvarFeitos(); desenharPontos();
+  irPara(proximoPendente(nav.idx + 1));
+}
+function navDesmarcar() { const id = idAtual(); if (id === undefined) return; feitos.delete(id); salvarFeitos(); desenharPontos(); redesenharRota(); atualizarNav(); }
+function atualizarNav() {
+  if (!nav.ativo || !rotaAtual) return;
+  const seq = seqAtual(), n = seq.length, l = seq[nav.idx];
+  const coletados = rotaAtual.ids.filter(id => feitos.has(id)).length;
+  document.getElementById("navCont").textContent = t("coletados", { c: coletados, n });
+  document.getElementById("navBarra").style.width = (100 * coletados / Math.max(1, n)) + "%";
+  const ok = document.getElementById("navOk"), dica = document.getElementById("navDica");
+  if (!l) {
+    document.getElementById("navPasso").textContent = t("fimRota");
+    document.getElementById("navIco").src = Icones.src(seq[n - 1] ? seq[n - 1][1] : 0);
+    document.getElementById("navNome").textContent = coletados === n ? t("rotaConcluida") : t("chegouFim");
+    document.getElementById("navCat").textContent = coletados === n ? t("todosColetados", { n }) : t("pulados", { n: n - coletados });
+    dica.hidden = true; ok.textContent = t("encerrar"); ok.onclick = pararNav;
+    document.getElementById("navPular").disabled = true; return;
+  }
+  const info = catInfo.get(l[1]) || { title: "?", grupo: "" };
+  document.getElementById("navPasso").textContent = t("pontoXdeN", { i: nav.idx + 1, n });
+  document.getElementById("navIco").src = Icones.src(l[1]);
+  document.getElementById("navNome").textContent = l[2];
+  document.getElementById("navCat").textContent = `${info.title} · ${info.grupo}`;
+  const semTerra = rotaAtual.trechos && !rotaAtual.trechos[nav.idx];
+  dica.hidden = !semTerra; dica.textContent = t("semTerra");
+  document.getElementById("navPular").disabled = false;
+  document.getElementById("navAnt").disabled = nav.idx === 0;
+  if (feitos.has(l[0])) { ok.textContent = t("desmarcar"); ok.onclick = navDesmarcar; }
+  else { ok.textContent = t("concluido"); ok.onclick = navConcluir; }
+}
+// Enquadra o trecho até o ponto atual, deixando espaço para o painel e o cartão.
+function focarAtual(semAnimar) {
+  const seq = seqAtual(), l = seq[nav.idx]; if (!l) return;
+  const ant = nav.idx > 0 ? [seq[nav.idx - 1][3], seq[nav.idx - 1][4]] : (rotaAtual.inicio || inicio);
+  const t = rotaAtual.trechos && rotaAtual.trechos[nav.idx];
+  const b = L.latLngBounds(t && t.length ? t : [ant, [l[3], l[4]]].filter(Boolean)).extend([l[3], l[4]]);
+  const cel = celular(), painel = !cel && !document.body.classList.contains("painel-fechado");
+  const op = { paddingTopLeft: [painel ? 400 : 40, cel ? 40 : 50], paddingBottomRight: [40, cel ? 230 : 210], maxZoom: 15 };
+  map.stop();   // cancela animação anterior (cliques rápidos em Concluído)
+  if (semAnimar) map.fitBounds(b, { ...op, animate: false }); else map.flyToBounds(b, { ...op, duration: .6 });
+}
+function restaurarRota() {
+  if (!rotaAtual) return;
+  const n = rotaAtual.ids.length; setStats(() => t("rotaSalva", { n }) + btnComecarHtml());
+  redesenharRota();
+  if (nav.ativo) { document.body.classList.add("navegando"); atualizarNav(); focarAtual(true); }
+}
+document.addEventListener("click", e => { if (e.target instanceof Element && e.target.closest('[data-acao="comecar"]')) comecarNav(); });
+document.getElementById("navFechar").onclick = pararNav;
+document.getElementById("navPular").onclick = () => irPara(proximoPendente(nav.idx + 1));
+document.getElementById("navAnt").onclick = () => irPara(nav.idx - 1);
+document.addEventListener("keydown", e => {
+  if (!nav.ativo || e.ctrlKey || e.altKey || e.metaKey) return;
+  const alvo = e.target instanceof Element ? e.target : null;
+  if (alvo && alvo.closest("input, textarea, select")) return;
+  if (alvo && alvo.closest("button") && (e.key === "Enter" || e.key === " ")) return;  // o próprio botão já responde
+  if (e.key === "Enter") { e.preventDefault(); document.getElementById("navOk").click(); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); document.getElementById("navPular").click(); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); if (nav.idx > 0) irPara(nav.idx - 1); }
+});
+
+function alerta(chave, vars) { setStats(() => `<span class="aviso">${t(chave, vars)}</span>`); }
+
+// ---------- UI ----------
+document.getElementById("btnPadrao").onclick = () => { if (dados) { selecaoPadrao(); montarFiltros(); desenharPontos(); } };
+document.getElementById("btnNada").onclick = () => { sel = new Set(); salvarSel(); if (dados) { montarFiltros(); desenharPontos(); } };
+document.getElementById("btnTudo").onclick = () => { if (!dados) return; dados.groups.forEach(g => g.cats.forEach(c => sel.add(c.id))); aoMudarSel(); };
+document.getElementById("busca").addEventListener("input", () => { if (dados) montarFiltros(); });
+document.getElementById("btnRecolher").onclick = () => { document.body.classList.toggle("painel-fechado"); localStorage.setItem("gta6rota.painel", document.body.classList.contains("painel-fechado") ? "fechado" : "aberto"); };
+if (localStorage.getItem("gta6rota.painel") === "fechado") document.body.classList.add("painel-fechado");
+document.getElementById("btnRota").onclick = gerarRota;
+document.getElementById("btnTiles").onclick = trocarTiles;
+document.getElementById("btnEstradas").onclick = async () => {
+  const b = document.getElementById("btnEstradas"); b.disabled = true;
+  try {
+    const falhas = await Estradas.construir(m => statusEstradas(() => t("lendoMapa", { p: Math.round(100 * m.feito / m.total), f: m.feito, t: m.total })));
+    statusEstradas(() => falhas ? t("estProntoFalhas", { n: falhas }) : t("estPronto"));
+  } catch (e) { statusEstradas(() => `<span class="aviso">${t("falhou", { e: e.message })}</span>`); }
+  b.disabled = false;
+};
+let camGrade = null;
+document.getElementById("btnVerEstradas").onclick = async () => {
+  if (camGrade) { camGrade.remove(); camGrade = null; return; }
+  camGrade = await Estradas.camadaGrade(map);
+  if (camGrade) camGrade.addTo(map); else statusEstradas(() => t("estNaoCarregou"));
+};
+Estradas.iniciarDoCache().then(ok => {
+  if (ok) statusEstradas(() => t("estPronto"));
+  else statusEstradas(() => t("estErroCarregar"));
+}).catch(e => statusEstradas(() => t("erro", { e: e.message })));
+document.getElementById("btnLimparRota").onclick = () => {
+  pararNav(); rotaAtual = null; localStorage.removeItem("gta6rota.rota");
+  camRota.clearLayers(); camNums.clearLayers(); document.getElementById("btnComecar").hidden = true;
+  document.getElementById("lista").innerHTML = '<span class="sub">—</span>';
+};
+document.getElementById("btnZerar").onclick = () => { if (confirm(t("confirmZerar"))) { feitos = new Set(); salvarFeitos(); desenharPontos(); redesenharRota(); atualizarNav(); } };
+document.getElementById("mostrarNums").onchange = () => redesenharRota();
+document.getElementById("ocultarFeitos").onchange = () => {};
+
+// ---------- celular ----------
+const mq = window.matchMedia("(max-width: 768px)");
+function celular() { return mq.matches; }
+function abrirMenu(v) { document.body.classList.toggle("menu-aberto", v); }
+function fecharMenu() { if (celular()) abrirMenu(false); }
+document.getElementById("btnMenu").onclick = () => abrirMenu(!document.body.classList.contains("menu-aberto"));
+document.getElementById("veu").onclick = () => abrirMenu(false);
+document.getElementById("btnRotaTopo").onclick = () => { abrirMenu(false); gerarRota(); };
+function posicionarZoom() { map.zoomControl.setPosition("bottomright"); setTimeout(() => map.invalidateSize(), 300); if (!celular()) abrirMenu(false); }
+mq.addEventListener("change", posicionarZoom); posicionarZoom();
+// O resumo da rota (#stats) aparece também como cartão flutuante sobre o mapa no celular.
+const resumo = document.getElementById("resumo");
+new MutationObserver(() => {
+  const html = document.getElementById("stats").innerHTML;
+  resumo.innerHTML = html + `<button class="fechar" aria-label="${t("fechar")}">×</button>`;
+  resumo.querySelector(".fechar").onclick = () => { resumo.innerHTML = ""; document.body.classList.remove("tem-resumo"); };
+  document.body.classList.add("tem-resumo");
+}).observe(document.getElementById("stats"), { childList: true, subtree: true, characterData: true });
+if (celular()) {
+  map.setZoom(9, { animate: false });
+  if (!inicio) {
+    resumo.innerHTML = t("dicaCelular") + `<button class="fechar" aria-label="${t("fechar")}">×</button>`;
+    document.body.classList.add("tem-resumo");
+    resumo.querySelector(".fechar").onclick = () => { resumo.innerHTML = ""; document.body.classList.remove("tem-resumo"); };
+  }
+}
+
+// ---------- idioma ----------
+I18n.aplicar();
+document.getElementById("stats").innerHTML = montarStats();
+document.getElementById("estStatus").innerHTML = montarEst();
+I18n.aoMudar(() => {
+  document.getElementById("stats").innerHTML = montarStats();
+  document.getElementById("estStatus").innerHTML = montarEst();
+  if (dados) { montarFiltros(); redesenharRota(); atualizarNav(); }
+  if (marcaInicio) marcaInicio.setTooltipContent(t("voceAqui"));
+  map.attributionControl.removeAttribution(t("atribuicao") === "Mapa: MapGenie" ? "Map: MapGenie" : "Mapa: MapGenie").addAttribution(t("atribuicao"));
+});
+
+// ---------- início ----------
+async function inicializar() {
+  try {
+    const response = await fetch("./mappoints.json");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    desenharInicio();
+    await carregarDados(await response.json());
+  } catch (error) {
+    console.error(error);
+    document.getElementById("semDados").textContent = t("erroPontos", { e: error.message });
+  }
+}
+inicializar();
+if (window.__teste) window.__teste({ carregarDados, gerarRota, setInicio: v => { inicio = v; desenharInicio(); } });
+</script>
+</body>
+</html>
