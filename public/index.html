@@ -595,7 +595,7 @@ function pararNav() {
 }
 function irPara(i) {
   nav.idx = Math.max(0, Math.min(i, rotaAtual.ids.length)); salvarNav();
-  redesenharRota(); atualizarNav(); focarAtual();
+  redesenharRota(); atualizarNav(); centralizarAtual();
 }
 function navConcluir() {
   const id = idAtual(); if (id === undefined) return;
@@ -630,16 +630,32 @@ function atualizarNav() {
   if (feitos.has(l[0])) { ok.textContent = t("desmarcar"); ok.onclick = navDesmarcar; }
   else { ok.textContent = t("concluido"); ok.onclick = navConcluir; }
 }
-// Enquadra o trecho até o ponto atual, deixando espaço para o painel e o cartão.
+// Espaço do mapa coberto pelo painel e pelo cartão de navegação.
+function margensNav() {
+  const cel = celular(), painel = !cel && !document.body.classList.contains("painel-fechado");
+  return { paddingTopLeft: [painel ? 400 : 40, cel ? 40 : 50], paddingBottomRight: [40, cel ? 230 : 210] };
+}
+let zoomDoVoo = null;   // zoom de destino enquanto o enquadramento inicial ainda está animando
+map.on("moveend", () => { zoomDoVoo = null; });
+// Leva o mapa até o ponto atual sem mexer no zoom que a pessoa escolheu.
+function centralizarAtual() {
+  const l = seqAtual()[nav.idx]; if (!l) return;
+  const voando = zoomDoVoo !== null, z = voando ? zoomDoVoo : map.getZoom();
+  const { paddingTopLeft: a, paddingBottomRight: b } = margensNav();
+  const centro = map.unproject(map.project([l[3], l[4]], z).add([(b[0] - a[0]) / 2, (b[1] - a[1]) / 2]), z);
+  map.setView(centro, z, voando ? { animate: false } : { animate: true, pan: { duration: .6 } });
+}
+// Enquadra o trecho até o ponto atual (ao começar a rota ou recarregar a página).
 function focarAtual(semAnimar) {
   const seq = seqAtual(), l = seq[nav.idx]; if (!l) return;
   const ant = nav.idx > 0 ? [seq[nav.idx - 1][3], seq[nav.idx - 1][4]] : (rotaAtual.inicio || inicio);
   const t = rotaAtual.trechos && rotaAtual.trechos[nav.idx];
   const b = L.latLngBounds(t && t.length ? t : [ant, [l[3], l[4]]].filter(Boolean)).extend([l[3], l[4]]);
-  const cel = celular(), painel = !cel && !document.body.classList.contains("painel-fechado");
-  const op = { paddingTopLeft: [painel ? 400 : 40, cel ? 40 : 50], paddingBottomRight: [40, cel ? 230 : 210], maxZoom: 15 };
-  map.stop();   // cancela animação anterior (cliques rápidos em Concluído)
-  if (semAnimar) map.fitBounds(b, { ...op, animate: false }); else map.flyToBounds(b, { ...op, duration: .6 });
+  const op = { ...margensNav(), maxZoom: 15 };
+  map.stop();   // cancela animação anterior
+  if (semAnimar) return map.fitBounds(b, { ...op, animate: false });
+  map.flyToBounds(b, { ...op, duration: .6 });
+  zoomDoVoo = map._getBoundsCenterZoom(b, op).zoom;
 }
 function restaurarRota() {
   if (!rotaAtual) return;
