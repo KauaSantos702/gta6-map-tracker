@@ -9,7 +9,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="estradas.js?v=4"></script>
 <script src="icones.js?v=4"></script>
-<script src="i18n.js?v=2"></script>
+<script src="i18n.js?v=3"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&display=swap">
@@ -90,9 +90,25 @@
   .cat-item { display:flex; align-items:center; gap:6px; min-width:0; background:none; border:0; padding:3px 2px; border-radius:6px; text-align:left;
     font:500 13px/1.15 var(--cond); letter-spacing:.02em; text-transform:uppercase; color:var(--txt); transition:opacity .15s; }
   .cat-item:hover { background:rgba(255,255,255,.08); }
-  .cat-item .nome { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .cat-item .nome { flex:1; min-width:0; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow-wrap:anywhere; }
   .cat-item .n { font:11.5px system-ui,sans-serif; color:var(--sub); }
   .cat-item.off { opacity:.42; }
+  .cat-cel { display:flex; align-items:center; min-width:0; } .cat-cel .cat-item { flex:1; }
+  .cat-abrir { flex:none; width:22px; height:24px; padding:0; border:0; border-radius:6px; background:none; color:var(--sub); font-size:15px; line-height:1; }
+  .cat-abrir:hover { background:rgba(255,255,255,.12); }
+  .cat-abrir span { display:inline-block; transform:rotate(90deg); transition:transform .15s; }
+  .cat-abrir[aria-expanded="true"] span { transform:rotate(-90deg); }
+  .cat-grade { grid-auto-flow:row dense; }
+
+  /* pontos individuais: categoria aberta e resultados da busca */
+  .itens { grid-column:1/-1; max-height:260px; overflow:auto; border-radius:12px; background:var(--fundo-campo); padding:4px 6px; margin:3px 0 8px; overscroll-behavior:contain; }
+  .item { display:flex; align-items:center; gap:6px; border-radius:8px; }
+  .item:hover { background:rgba(255,255,255,.1); }
+  .item .ir { flex:1; min-width:0; display:flex; align-items:center; gap:7px; background:none; border:0; padding:5px 4px; text-align:left; font-size:12.5px; }
+  .item .txt { min-width:0; overflow-wrap:anywhere; } .item .txt small { display:block; color:var(--sub); font-size:11px; }
+  .item input { flex:none; width:19px; height:19px; margin:0 4px; accent-color:var(--rosa); cursor:pointer; }
+  .item.feito .txt { opacity:.5; text-decoration:line-through; }
+  .itens .sub { padding:6px 4px; }
   .ico { width:18px; height:18px; flex:none; }
   .vazio { color:var(--sub); font-size:13px; padding:10px 0; }
 
@@ -176,6 +192,9 @@
     .cat-item { padding:7px 3px; font-size:14px; }
     .ico { width:22px; height:22px; }
     .lista { max-height:none; }
+    .cat-abrir { width:32px; height:38px; }
+    .item .ir { padding:9px 4px; font-size:14px; } .item .txt small { font-size:12px; }
+    .item input { width:24px; height:24px; margin:0 6px; }
     .lista div { padding:9px 6px; }
     #resumo { display:block; position:fixed; z-index:1050; left:10px; right:10px; bottom:calc(12px + env(safe-area-inset-bottom));
       background:#78487af2; border-radius:16px; padding:10px 40px 10px 14px; font-size:13px; box-shadow:0 6px 20px #0008; }
@@ -239,7 +258,7 @@
     <details class="secao" open>
       <summary><span data-i18n="secLocais">Locais</span> <span class="extra" id="contSel"></span></summary>
       <div class="busca">
-        <input id="busca" type="search" data-i18n-placeholder="busca" placeholder="Buscar categoria..." autocomplete="off">
+        <input id="busca" type="search" data-i18n-placeholder="busca" placeholder="Buscar item ou categoria..." autocomplete="off">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
       </div>
       <div id="cats"></div>
@@ -303,6 +322,9 @@ let feitos = new Set(JSON.parse(localStorage.getItem(LS.feitos) || "[]"));
 let inicio = JSON.parse(localStorage.getItem(LS.ini) || "null");
 const catInfo = new Map();              // id -> {title,color}
 const locPorId = new Map();             // id do ponto -> linha de dados.locs
+const locsPorCat = new Map();           // id da categoria -> linhas de dados.locs
+const nomePonto = new Map();            // id do ponto -> nome exibido (numerado quando se repete na categoria)
+const catsAbertas = new Set();          // categorias com a lista de pontos aberta
 // Rota gerada (salva para sobreviver a recarregar a página) e posição na navegação.
 let rotaAtual = JSON.parse(localStorage.getItem("gta6rota.rota") || "null");   // {ids, trechos, inicio}
 let nav = JSON.parse(localStorage.getItem("gta6rota.nav") || "null") || { ativo: false, idx: 0 };
@@ -330,6 +352,7 @@ function carregarDados(obj) {
   if (!obj || !Array.isArray(obj.locs) || !Array.isArray(obj.groups)) throw new Error("Formato inválido.");
   dados = obj; catInfo.clear(); locPorId.clear(); dados.locs.forEach(l => locPorId.set(l[0], l));
   dados.groups.forEach(g => g.cats.forEach(c => catInfo.set(c.id, { title: c.title, color: "#" + (c.color || "ffffff"), grupo: g.title })));
+  indexarPontos();
   if (!localStorage.getItem(LS.sel)) selecaoPadrao();
   document.getElementById("semDados").style.display = "none";
   const lista = []; dados.groups.forEach(g => g.cats.forEach(c => lista.push({ id: c.id, title: c.title, grupo: g.title, colorCru: c.color })));
@@ -339,6 +362,18 @@ function carregarDados(obj) {
     restaurarRota();
   });
 }
+function indexarPontos() {
+  locsPorCat.clear(); nomePonto.clear();
+  dados.locs.forEach(l => { if (!locsPorCat.has(l[1])) locsPorCat.set(l[1], []); locsPorCat.get(l[1]).push(l); });
+  locsPorCat.forEach(ls => {
+    const total = new Map(), visto = new Map();
+    ls.forEach(l => total.set(l[2], (total.get(l[2]) || 0) + 1));
+    ls.forEach(l => {
+      const k = (visto.get(l[2]) || 0) + 1; visto.set(l[2], k);
+      nomePonto.set(l[0], total.get(l[2]) > 1 ? `${l[2]} #${k}` : l[2]);
+    });
+  });
+}
 function selecaoPadrao() {
   sel = new Set();
   dados.groups.forEach(g => g.cats.forEach(c => { if (GRUPOS_PADRAO.includes(g.title) || CATS_PADRAO_EXTRA.includes(c.title)) sel.add(c.id); }));
@@ -346,10 +381,51 @@ function selecaoPadrao() {
 }
 const salvarSel = () => localStorage.setItem(LS.sel, JSON.stringify([...sel]));
 const salvarFeitos = () => localStorage.setItem(LS.feitos, JSON.stringify([...feitos]));
-const contar = id => dados.locs.filter(l => l[1] === id).length;
+const contar = id => (locsPorCat.get(id) || []).length;
+// "12/125" quando já há coletados; só o total enquanto não há nenhum.
+function textoContagem(id) {
+  const n = contar(id), c = (locsPorCat.get(id) || []).filter(l => feitos.has(l[0])).length;
+  return c ? `${c}/${n}` : String(n);
+}
 
 const norm = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const aoMudarSel = () => { salvarSel(); montarFiltros(); desenharPontos(); };
+const MAX_RESULTADOS = 60;
+// Pontos cujo nome (ou nome + categoria) contém todas as palavras; nome batendo inteiro vem primeiro.
+function buscarPontos(termo) {
+  const palavras = termo.split(/\s+/).filter(Boolean), noNome = [], naCat = [];
+  dados.locs.forEach(l => {
+    const nome = norm(nomePonto.get(l[0])), cat = norm((catInfo.get(l[1]) || {}).title || "");
+    if (palavras.every(p => nome.includes(p))) noNome.push(l);
+    else if (palavras.every(p => nome.includes(p) || cat.includes(p))) naCat.push(l);
+  });
+  return noNome.concat(naCat);
+}
+// Linha de um ponto: o nome leva até ele no mapa e a caixa marca/desmarca como coletado.
+function linhaPonto(l, comCategoria) {
+  const d = document.createElement("div"), feito = feitos.has(l[0]), nome = nomePonto.get(l[0]);
+  d.className = "item" + (feito ? " feito" : ""); d.dataset.ponto = l[0];
+  d.innerHTML = `<button class="ir">${comCategoria ? `<img class="ico" alt="" src="${Icones.src(l[1])}">` : ""}<span class="txt"></span></button><input type="checkbox">`;
+  const txt = d.querySelector(".txt"), caixa = d.querySelector("input");
+  txt.textContent = nome;
+  if (comCategoria) { const s = document.createElement("small"); s.textContent = catInfo.get(l[1]).title; txt.appendChild(s); }
+  d.querySelector(".ir").title = t("verNoMapa"); d.querySelector(".ir").onclick = () => verPonto(l);
+  caixa.checked = feito; caixa.title = t("marcarColetado"); caixa.setAttribute("aria-label", `${t("marcarColetado")}: ${nome}`);
+  caixa.onchange = () => alternarFeito(l[0]);
+  return d;
+}
+function listaPontos(ls, comCategoria) {
+  const box = document.createElement("div"); box.className = "itens";
+  box.append(...ls.map(l => linhaPonto(l, comCategoria)));
+  return box;
+}
+// Atualiza caixas e contagens no lugar, sem remontar as listas (não perde a rolagem nem o foco).
+function atualizarMarcados() {
+  document.querySelectorAll("#cats [data-ponto]").forEach(d => {
+    const feito = feitos.has(+d.dataset.ponto); d.classList.toggle("feito", feito); d.querySelector("input").checked = feito;
+  });
+  document.querySelectorAll("#cats [data-cat]").forEach(b => { b.querySelector(".n").textContent = textoContagem(+b.dataset.cat); });
+}
 function montarFiltros() {
   const box = document.getElementById("cats"), termo = norm(document.getElementById("busca").value.trim());
   box.innerHTML = "";
@@ -366,14 +442,31 @@ function montarFiltros() {
     tit.onclick = () => { const ligar = ligados < cats.length; cats.forEach(c => ligar ? sel.add(c.id) : sel.delete(c.id)); aoMudarSel(); };
     const grade = document.createElement("div"); grade.className = "cat-grade";
     cats.forEach(c => {
-      const b = document.createElement("button"); b.className = "cat-item" + (sel.has(c.id) ? "" : " off"); b.title = c.title;
-      b.innerHTML = `<img class="ico" alt="" src="${Icones.src(c.id)}"><span class="nome"></span><span class="n">${contar(c.id)}</span>`;
+      const b = document.createElement("button"); b.className = "cat-item" + (sel.has(c.id) ? "" : " off"); b.title = c.title; b.dataset.cat = c.id;
+      b.innerHTML = `<img class="ico" alt="" src="${Icones.src(c.id)}"><span class="nome"></span><span class="n">${textoContagem(c.id)}</span>`;
       b.querySelector(".nome").textContent = c.title;
       b.onclick = () => { sel.has(c.id) ? sel.delete(c.id) : sel.add(c.id); aoMudarSel(); };
-      grade.appendChild(b);
+      const cel = document.createElement("div"); cel.className = "cat-cel";
+      const abrir = document.createElement("button"), aberta = catsAbertas.has(c.id); abrir.className = "cat-abrir"; abrir.innerHTML = "<span>›</span>";
+      abrir.title = t("verItens"); abrir.setAttribute("aria-label", `${t("verItens")}: ${c.title}`); abrir.setAttribute("aria-expanded", aberta);
+      abrir.onclick = () => {
+        const abriu = !catsAbertas.has(c.id); abrir.setAttribute("aria-expanded", abriu);
+        if (abriu) { catsAbertas.add(c.id); cel.after(listaPontos(locsPorCat.get(c.id))); }
+        else { catsAbertas.delete(c.id); cel.nextElementSibling.remove(); }
+      };
+      cel.append(b, abrir); grade.appendChild(cel);
+      if (aberta) grade.appendChild(listaPontos(locsPorCat.get(c.id)));
     });
     sec.append(tit, grade); box.appendChild(sec);
   });
+  const achados = termo.length >= 2 ? buscarPontos(termo) : [];
+  if (achados.length) {
+    algum = true;
+    const tit = document.createElement("div"); tit.className = "titulo-lista"; tit.textContent = t("itensAchados", { n: achados.length });
+    const lista = listaPontos(achados.slice(0, MAX_RESULTADOS), true);
+    if (achados.length > MAX_RESULTADOS) lista.insertAdjacentHTML("beforeend", `<div class="sub">${t("refineBusca", { n: achados.length - MAX_RESULTADOS })}</div>`);
+    box.append(tit, lista);
+  }
   if (!algum) box.innerHTML = `<div class="vazio">${t("nenhumaCat")}</div>`;
   const nPts = dados.locs.filter(l => sel.has(l[1])).length;
   document.getElementById("contSel").textContent = t("pontosVisiveis", { n: nPts });
@@ -396,20 +489,33 @@ function desenharPontos() {
     const info = catInfo.get(l[1]) || { color: "#fff", title: "?" };
     const feito = feitos.has(l[0]);
     const m = new L.IconeCanvas([l[3], l[4]], { renderer: render, radius: tamIcone(), img: Icones.img(l[1]), feito, bubblingMouseEvents: false });
-    m.bindPopup(() => {
-      const div = document.createElement("div");
-      div.innerHTML = `<b>${l[2]}</b><br><small>${info.grupo} › ${info.title}</small><br>`;
-      const b = document.createElement("button"); b.textContent = feitos.has(l[0]) ? t("desmarcarColetado") : t("marcarColetado");
-      b.className = "pilula pri"; b.style.marginTop = "8px";
-      b.onclick = () => {
-        map.closePopup();
-        if (nav.ativo && idAtual() === l[0] && !feitos.has(l[0])) return navConcluir();
-        feitos.has(l[0]) ? feitos.delete(l[0]) : feitos.add(l[0]); salvarFeitos(); desenharPontos(); redesenharRota(); atualizarNav();
-      };
-      div.appendChild(b); return div;
-    });
+    m.bindPopup(() => conteudoPopup(l));
     m.addTo(camPontos);
   });
+}
+function conteudoPopup(l) {
+  const info = catInfo.get(l[1]) || { title: "?", grupo: "" }, div = document.createElement("div");
+  div.innerHTML = `<b>${nomePonto.get(l[0])}</b><br><small>${info.grupo} › ${info.title}</small><br>`;
+  const b = document.createElement("button"); b.textContent = feitos.has(l[0]) ? t("desmarcarColetado") : t("marcarColetado");
+  b.className = "pilula pri"; b.style.marginTop = "8px";
+  b.onclick = () => alternarFeito(l[0]);
+  div.appendChild(b); return div;
+}
+// Marca/desmarca um ponto. Se for o ponto atual da navegação, segue para o próximo.
+function alternarFeito(id) {
+  map.closePopup();
+  if (nav.ativo && idAtual() === id && !feitos.has(id)) return navConcluir();
+  feitos.has(id) ? feitos.delete(id) : feitos.add(id);
+  aoMudarFeitos();
+}
+function aoMudarFeitos() { salvarFeitos(); desenharPontos(); redesenharRota(); atualizarNav(); atualizarMarcados(); }
+// Mostra um ponto no mapa, mesmo que a categoria dele esteja escondida.
+function verPonto(l) {
+  fecharMenu(); map.closePopup();
+  const pos = [l[3], l[4]];
+  map.setView(pos, Math.max(map.getZoom(), 14));
+  const pulso = L.marker(pos, { interactive: false, icon: L.divIcon({ className: "alvo-pulso", html: "<span></span><span></span>", iconSize: [54, 54] }) }).addTo(map);
+  L.popup({ offset: [0, -6] }).setLatLng(pos).setContent(conteudoPopup(l)).on("remove", () => pulso.remove()).openOn(map);
 }
 
 // ---------- rota ----------
@@ -599,10 +705,10 @@ function irPara(i) {
 }
 function navConcluir() {
   const id = idAtual(); if (id === undefined) return;
-  feitos.add(id); salvarFeitos(); desenharPontos();
+  feitos.add(id); salvarFeitos(); desenharPontos(); atualizarMarcados();
   irPara(proximoPendente(nav.idx + 1));
 }
-function navDesmarcar() { const id = idAtual(); if (id === undefined) return; feitos.delete(id); salvarFeitos(); desenharPontos(); redesenharRota(); atualizarNav(); }
+function navDesmarcar() { const id = idAtual(); if (id === undefined) return; feitos.delete(id); aoMudarFeitos(); }
 function atualizarNav() {
   if (!nav.ativo || !rotaAtual) return;
   const seq = seqAtual(), n = seq.length, l = seq[nav.idx];
@@ -712,7 +818,7 @@ function apagarRota() {
   document.getElementById("lista").innerHTML = '<span class="sub">—</span>';
 }
 document.getElementById("btnLimparRota").onclick = apagarRota;
-document.getElementById("btnZerar").onclick = () => { if (confirm(t("confirmZerar"))) { feitos = new Set(); salvarFeitos(); desenharPontos(); redesenharRota(); atualizarNav(); } };
+document.getElementById("btnZerar").onclick = () => { if (confirm(t("confirmZerar"))) { feitos = new Set(); aoMudarFeitos(); } };
 
 // ---------- exportar / importar (levar os dados para outro dispositivo) ----------
 function exportarDados() {

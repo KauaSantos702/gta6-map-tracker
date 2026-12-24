@@ -19,8 +19,9 @@ Site que monta a **rota mais curta** para coletar os itens do mapa de Leonida (G
 ## Funcionalidades
 
 - **Rota otimizada pelas ruas**: distâncias reais pela malha de estradas (Dijkstra + A\*), com a ordem otimizada por vizinho mais próximo, 2-opt e Or-opt. Os trechos sem caminho por terra aparecem tracejados (barco ou voo).
-- **Modo navegação ("Começar rota")**: um cartão mostra o ponto atual, e **Concluído** marca o ponto e leva o mapa até o próximo. Dá para pular ou voltar, e o progresso fica salvo se a página recarregar. No PC há atalhos: `Enter` conclui, `→` pula e `←` volta.
+- **Modo navegação ("Começar rota")**: um cartão mostra o ponto atual, e **Concluído** marca o ponto e leva o mapa até o próximo, mantendo o seu zoom. Dá para pular ou voltar, e o progresso fica salvo se a página recarregar. No PC há atalhos: `Enter` conclui, `→` pula e `←` volta.
 - **Filtros no estilo MapGenie**: categorias em grade com ícone, contagem e busca, e um clique no título liga ou desliga o grupo inteiro.
+- **Busca de itens**: o campo de busca também acha pontos pelo nome (ex.: `flamingo 45`). Clicar leva até ele no mapa e a caixa marca como coletado. A seta ao lado de cada categoria abre a lista completa dela.
 - **Ícones próprios** para cada categoria, desenhados em SVG e renderizados no canvas (continua rápido com mais de 4 mil pontos).
 - **Progresso salvo** no navegador (`localStorage`), incluindo os pontos coletados, a rota e a posição na navegação.
 - **Exportar/importar dados**: em Progresso, gera um arquivo `.json` com coletados, filtros, posição e rota para continuar em outro dispositivo. Importar substitui os dados do dispositivo.
@@ -102,8 +103,9 @@ A website that builds the **shortest route** to collect the items on the Leonida
 ## Features
 
 - **Road-aware route**: real distances over the road network (Dijkstra + A\*), with the order optimized by nearest neighbour, 2-opt and Or-opt. Legs with no land path are dashed (boat or flight).
-- **Navigation mode ("Start route")**: a card shows the current point, and **Done** marks it and moves the map to the next one. You can skip or go back, and progress survives a page reload. Desktop shortcuts: `Enter` done, `→` skip, `←` back.
+- **Navigation mode ("Start route")**: a card shows the current point, and **Done** marks it and moves the map to the next one, keeping your zoom level. You can skip or go back, and progress survives a page reload. Desktop shortcuts: `Enter` done, `→` skip, `←` back.
 - **MapGenie-style filters**: categories in a grid with icon, count and search, and clicking a group title toggles the whole group.
+- **Item search**: the search box also finds points by name (e.g. `flamingo 45`). Clicking one shows it on the map, and the checkbox marks it as collected. The arrow next to each category opens its full list.
 - **Custom icons** for each category, drawn as SVG and rendered on canvas (stays fast with 4,000+ points).
 - **Progress saved** in the browser (`localStorage`): collected points, the route and the navigation position.
 - **Export/import data**: under Progress, creates a `.json` file with collected points, filters, position and route so you can continue on another device. Importing replaces the data on that device.
