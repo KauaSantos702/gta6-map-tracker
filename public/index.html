@@ -9,7 +9,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="estradas.js?v=4"></script>
 <script src="icones.js?v=4"></script>
-<script src="i18n.js?v=1"></script>
+<script src="i18n.js?v=2"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&display=swap">
@@ -189,6 +189,7 @@
     .leaflet-popup-content button { padding:9px 12px !important; font-size:14px; }
     #nav, body.painel-fechado #nav { left:8px; right:8px; width:auto; transform:none; bottom:calc(8px + env(safe-area-inset-bottom)); border-radius:18px; }
     body.navegando #resumo { display:none; }
+    body.menu-aberto #nav { display:none; }   /* senão o cartão cobre o fim do menu */
     body.navegando .leaflet-bottom { bottom:200px; }
     #nav .atalhos { display:none; }
     #nav .acoes .pilula { min-height:50px; }
@@ -244,10 +245,18 @@
       <div id="cats"></div>
     </details>
 
-    <details class="secao">
+    <details class="secao" open>
       <summary data-i18n="secProgresso">Progresso</summary>
       <div class="sub" data-i18n="progressoDica">Clique num ponto e marque “coletado”. Fica salvo neste navegador.</div>
       <div class="linha"><button class="pilula" id="btnZerar" data-i18n="zerar">Zerar coletados</button></div>
+      <div class="titulo-lista" data-i18n="outroDispositivo">Usar em outro dispositivo</div>
+      <div class="sub" data-i18n="transferirDica">Exporte um arquivo aqui, envie para o outro dispositivo e importe lá. Leva os coletados, os filtros, a posição e a rota.</div>
+      <div class="linha">
+        <button class="pilula" id="btnExportar" data-i18n="exportar">Exportar dados</button>
+        <button class="pilula" id="btnImportar" data-i18n="importar">Importar dados</button>
+      </div>
+      <input type="file" id="arqImportar" hidden>
+      <div id="transfStatus" class="sub" role="status"></div>
     </details>
 
     <details class="secao">
@@ -514,19 +523,23 @@ async function gerarRotaEstrada(alvos) {
 
 const btnComecarHtml = () => `<div style="margin-top:8px"><button class="pilula pri" data-acao="comecar" style="width:100%">${t("comecar")}</button></div>`;
 // Mensagens do cartão de resumo e do status das estradas guardam como foram montadas, para refazer ao trocar o idioma.
-let montarStats = () => t("statsInicial"), montarEst = () => t("estCarregando");
+let montarStats = () => t("statsInicial"), montarEst = () => t("estCarregando"), montarTransf = () => "";
 function setStats(f) { montarStats = f; document.getElementById("stats").innerHTML = f(); }
 function statusEstradas(f) { montarEst = f; document.getElementById("estStatus").innerHTML = f(); }
+function statusTransf(f) { montarTransf = f; document.getElementById("transfStatus").innerHTML = f(); }
 const arred = v => Math.round(v * 1e5) / 1e5;
 function desenharRota(seq, trechos) {
   rotaAtual = {
     ids: seq.map(l => l[0]), inicio,
     trechos: trechos ? trechos.map(t => t ? t.map(p => [arred(p.lat ?? p[0]), arred(p.lng ?? p[1])]) : null) : null,
   };
-  try { localStorage.setItem("gta6rota.rota", JSON.stringify(rotaAtual)); }
-  catch (e) { try { localStorage.setItem("gta6rota.rota", JSON.stringify({ ...rotaAtual, trechos: null })); } catch (e2) {} }
+  salvarRota();
   nav = { ativo: false, idx: 0 }; salvarNav();
   redesenharRota();
+}
+function salvarRota() {
+  try { localStorage.setItem("gta6rota.rota", JSON.stringify(rotaAtual)); }
+  catch (e) { try { localStorage.setItem("gta6rota.rota", JSON.stringify({ ...rotaAtual, trechos: null })); } catch (e2) {} }
 }
 const seqAtual = () => rotaAtual ? rotaAtual.ids.map(id => locPorId.get(id)).filter(Boolean) : [];
 const idAtual = () => rotaAtual && rotaAtual.ids[nav.idx];
@@ -677,12 +690,67 @@ Estradas.iniciarDoCache().then(ok => {
   if (ok) statusEstradas(() => t("estPronto"));
   else statusEstradas(() => t("estErroCarregar"));
 }).catch(e => statusEstradas(() => t("erro", { e: e.message })));
-document.getElementById("btnLimparRota").onclick = () => {
+function apagarRota() {
   pararNav(); rotaAtual = null; localStorage.removeItem("gta6rota.rota");
   camRota.clearLayers(); camNums.clearLayers(); document.getElementById("btnComecar").hidden = true;
   document.getElementById("lista").innerHTML = '<span class="sub">—</span>';
-};
+}
+document.getElementById("btnLimparRota").onclick = apagarRota;
 document.getElementById("btnZerar").onclick = () => { if (confirm(t("confirmZerar"))) { feitos = new Set(); salvarFeitos(); desenharPontos(); redesenharRota(); atualizarNav(); } };
+
+// ---------- exportar / importar (levar os dados para outro dispositivo) ----------
+function exportarDados() {
+  const copia = { app: "gta6rota", versao: 1, exportadoEm: new Date().toISOString(),
+    sel: [...sel], feitos: [...feitos], inicio, rota: rotaAtual, nav };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(copia)], { type: "application/json" }));
+  const a = document.createElement("a"); a.href = url; a.download = `gta6-rota-${copia.exportadoEm.slice(0, 10)}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  const n = feitos.size; statusTransf(() => t("exportado", { arq: a.download, n }));
+}
+// Confere o arquivo e devolve só o que é válido; null se não for um arquivo deste site.
+function lerCopia(texto) {
+  let c; try { c = JSON.parse(texto); } catch (e) { return null; }
+  if (!c || c.app !== "gta6rota" || c.versao !== 1 || !Array.isArray(c.sel) || !Array.isArray(c.feitos)) return null;
+  const coord = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite);
+  const r = c.rota;
+  const rotaOk = r && Array.isArray(r.ids) && r.ids.length > 0 && r.ids.every(id => locPorId.has(id)) && coord(r.inicio)
+    && (r.trechos == null || (Array.isArray(r.trechos) && r.trechos.length === r.ids.length
+      && r.trechos.every(x => x === null || (Array.isArray(x) && x.every(coord)))));
+  const idx = c.nav && Number.isInteger(c.nav.idx) ? c.nav.idx : 0;
+  return {
+    sel: c.sel.filter(id => catInfo.has(id)), feitos: c.feitos.filter(id => locPorId.has(id)),
+    inicio: coord(c.inicio) ? c.inicio : null,
+    rota: rotaOk ? { ids: r.ids, inicio: r.inicio, trechos: r.trechos ?? null } : null,
+    rotaDescartada: !!r && !rotaOk,
+    nav: rotaOk && c.nav && c.nav.ativo === true ? { ativo: true, idx: Math.max(0, Math.min(idx, r.ids.length)) } : { ativo: false, idx: 0 },
+  };
+}
+async function importarDados(arquivo) {
+  const avisar = (chave, vars) => statusTransf(() => `<span class="aviso">${t(chave, vars)}</span>`);
+  if (!dados) return avisar("aguardePontos");
+  let texto; try { texto = await arquivo.text(); } catch (e) { return avisar("importarInvalido"); }
+  const c = lerCopia(texto);
+  if (!c) return avisar("importarInvalido");
+  if (!confirm(t("confirmImportar", { n: new Set(c.feitos).size, atual: feitos.size }))) return;
+  map.closePopup(); apagarRota();
+  sel = new Set(c.sel); feitos = new Set(c.feitos); inicio = c.inicio; rotaAtual = c.rota; nav = c.nav;
+  salvarSel(); salvarFeitos(); salvarNav();
+  if (inicio) localStorage.setItem(LS.ini, JSON.stringify(inicio)); else localStorage.removeItem(LS.ini);
+  if (rotaAtual) salvarRota();
+  setStats(() => t("statsInicial"));
+  desenharInicio(); montarFiltros(); desenharPontos(); restaurarRota();
+  const n = feitos.size, r = rotaAtual ? rotaAtual.ids.length : 0;
+  statusTransf(() => t("importado", { n }) + (r ? " " + t("rotaSalva", { n: r }) : "")
+    + (c.rotaDescartada ? ` <span class="aviso">${t("rotaNaoImportada")}</span>` : ""));
+}
+document.getElementById("btnExportar").onclick = exportarDados;
+// Sem "accept" no input: alguns celulares deixam o .json recebido por mensagem indisponível para escolha.
+document.getElementById("btnImportar").onclick = () => document.getElementById("arqImportar").click();
+document.getElementById("arqImportar").onchange = async e => {
+  const arq = e.target.files[0]; if (!arq) return;
+  await importarDados(arq); e.target.value = "";   // limpa para poder escolher o mesmo arquivo de novo
+};
 document.getElementById("mostrarNums").onchange = () => redesenharRota();
 document.getElementById("ocultarFeitos").onchange = () => {};
 
@@ -720,6 +788,7 @@ document.getElementById("estStatus").innerHTML = montarEst();
 I18n.aoMudar(() => {
   document.getElementById("stats").innerHTML = montarStats();
   document.getElementById("estStatus").innerHTML = montarEst();
+  document.getElementById("transfStatus").innerHTML = montarTransf();
   if (dados) { montarFiltros(); redesenharRota(); atualizarNav(); }
   if (marcaInicio) marcaInicio.setTooltipContent(t("voceAqui"));
   map.attributionControl.removeAttribution(t("atribuicao") === "Mapa: MapGenie" ? "Map: MapGenie" : "Mapa: MapGenie").addAttribution(t("atribuicao"));

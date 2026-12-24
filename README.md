@@ -23,6 +23,7 @@ Site que monta a **rota mais curta** para coletar os itens do mapa de Leonida (G
 - **Filtros no estilo MapGenie**: categorias em grade com ícone, contagem e busca, e um clique no título liga ou desliga o grupo inteiro.
 - **Ícones próprios** para cada categoria, desenhados em SVG e renderizados no canvas (continua rápido com mais de 4 mil pontos).
 - **Progresso salvo** no navegador (`localStorage`), incluindo os pontos coletados, a rota e a posição na navegação.
+- **Exportar/importar dados**: em Progresso, gera um arquivo `.json` com coletados, filtros, posição e rota para continuar em outro dispositivo. Importar substitui os dados do dispositivo.
 - **Celular**: mapa em tela cheia, barra no topo e menu lateral deslizante.
 - **Português e inglês**, com troca instantânea pelo seletor PT | EN. O idioma inicial segue o do navegador.
 
@@ -105,6 +106,7 @@ A website that builds the **shortest route** to collect the items on the Leonida
 - **MapGenie-style filters**: categories in a grid with icon, count and search, and clicking a group title toggles the whole group.
 - **Custom icons** for each category, drawn as SVG and rendered on canvas (stays fast with 4,000+ points).
 - **Progress saved** in the browser (`localStorage`): collected points, the route and the navigation position.
+- **Export/import data**: under Progress, creates a `.json` file with collected points, filters, position and route so you can continue on another device. Importing replaces the data on that device.
 - **Mobile**: full-screen map, top bar and slide-in side menu.
 - **Portuguese and English**, switched instantly with the PT | EN selector. The initial language follows the browser.
 
