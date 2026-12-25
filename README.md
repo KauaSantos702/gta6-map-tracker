@@ -19,12 +19,13 @@ Site que monta a **rota mais curta** para coletar os itens do mapa de Leonida (G
 ## Funcionalidades
 
 - **Rota otimizada pelas ruas**: distâncias reais pela malha de estradas (Dijkstra + A\*), com a ordem otimizada por vizinho mais próximo, 2-opt e Or-opt. Os trechos sem caminho por terra aparecem tracejados (barco ou voo).
-- **Modo navegação ("Começar rota")**: um cartão mostra o ponto atual, e **Concluído** marca o ponto e leva o mapa até o próximo, mantendo o seu zoom. Dá para pular ou voltar, e o progresso fica salvo se a página recarregar. No PC há atalhos: `Enter` conclui, `→` pula e `←` volta.
+- **Modo navegação ("Começar rota")**: um cartão mostra o ponto atual, e **Concluído** marca o ponto e leva o mapa até o próximo, mantendo o seu zoom. Dá para pular ou voltar, e **Recalcular daqui** refaz a rota só com o que falta. O progresso fica salvo se a página recarregar. No PC há atalhos: `Enter` conclui, `→` pula e `←` volta.
 - **Filtros no estilo MapGenie**: categorias em grade com ícone, contagem e busca, e um clique no título liga ou desliga o grupo inteiro.
-- **Busca de itens**: o campo de busca também acha pontos pelo nome (ex.: `flamingo 45`). Clicar leva até ele no mapa e a caixa marca como coletado. A seta ao lado de cada categoria abre a lista completa dela.
+- **Busca de itens**: o campo de busca também acha pontos pelo nome (ex.: `flamingo 45`). Clicar leva até ele no mapa e a caixa marca como coletado. A seta ao lado de cada categoria abre a lista completa dela. Os nomes do mapa são em inglês, mas a busca aceita os dois idiomas (`meteorito 120` ou `meteorite 120`).
 - **Ícones próprios** para cada categoria, desenhados em SVG e renderizados no canvas (continua rápido com mais de 4 mil pontos).
-- **Progresso salvo** no navegador (`localStorage`), incluindo os pontos coletados, a rota e a posição na navegação.
-- **Exportar/importar dados**: em Progresso, gera um arquivo `.json` com coletados, filtros, posição e rota para continuar em outro dispositivo. Importar substitui os dados do dispositivo.
+- **Progresso geral e por grupo**: total e porcentagem das categorias ligadas, com opção de esconder os coletados no mapa e **Desfazer** logo após marcar um ponto.
+- **Tudo salvo** no navegador (`localStorage`): pontos coletados, filtros, opções, rota e posição na navegação.
+- **Exportar/importar dados**: em Progresso, gera um arquivo `.json` com coletados, filtros, posição, rota e opções para continuar em outro dispositivo. Ao importar, dá para **juntar** (soma os coletados aos seus) ou **substituir** os dados do dispositivo.
 - **Celular**: mapa em tela cheia, barra no topo e menu lateral deslizante.
 - **Português e inglês**, com troca instantânea pelo seletor PT | EN. O idioma inicial segue o do navegador.
 
@@ -55,6 +56,7 @@ firebase deploy --only hosting
 | `public/estradas.bin.gz` | Grade de estradas pronta (2048×2048 células, ~70 KB) |
 | `public/icones.js` | Ícones SVG das categorias e o marcador em canvas |
 | `public/i18n.js` | Textos em português e inglês |
+| `public/sinonimos.js` | Termos em português que a busca aceita para cada categoria |
 | `public/mappoints.json` | Categorias e pontos do mapa |
 | `tools/gerar_estradas.py` | Gera o `estradas.bin.gz` a partir dos tiles do mapa |
 
@@ -70,7 +72,7 @@ O script baixa os 1024 tiles do zoom 13 e classifica cada célula de 4×4 px com
 
 ### Adicionar um idioma
 
-Copie o bloco `pt` de `public/i18n.js` com a sigla nova (ex.: `es`), traduza os textos e acrescente um botão `<button data-lang="es">ES</button>` nos dois seletores `.idiomas` do `index.html`.
+Copie o bloco `pt` de `public/i18n.js` com a sigla nova (ex.: `es`), traduza os textos e acrescente um botão `<button data-lang="es">ES</button>` nos dois seletores `.idiomas` do `index.html`. Para a busca aceitar termos nesse idioma, acrescente-os em `public/sinonimos.js`.
 
 ## Créditos e aviso
 
@@ -103,12 +105,13 @@ A website that builds the **shortest route** to collect the items on the Leonida
 ## Features
 
 - **Road-aware route**: real distances over the road network (Dijkstra + A\*), with the order optimized by nearest neighbour, 2-opt and Or-opt. Legs with no land path are dashed (boat or flight).
-- **Navigation mode ("Start route")**: a card shows the current point, and **Done** marks it and moves the map to the next one, keeping your zoom level. You can skip or go back, and progress survives a page reload. Desktop shortcuts: `Enter` done, `→` skip, `←` back.
+- **Navigation mode ("Start route")**: a card shows the current point, and **Done** marks it and moves the map to the next one, keeping your zoom level. You can skip or go back, and **Recalculate from here** rebuilds the route with what is left. Progress survives a page reload. Desktop shortcuts: `Enter` done, `→` skip, `←` back.
 - **MapGenie-style filters**: categories in a grid with icon, count and search, and clicking a group title toggles the whole group.
-- **Item search**: the search box also finds points by name (e.g. `flamingo 45`). Clicking one shows it on the map, and the checkbox marks it as collected. The arrow next to each category opens its full list.
+- **Item search**: the search box also finds points by name (e.g. `flamingo 45`). Clicking one shows it on the map, and the checkbox marks it as collected. The arrow next to each category opens its full list. Map names are in English, and the search also accepts Portuguese terms (`meteorite 120` or `meteorito 120`).
 - **Custom icons** for each category, drawn as SVG and rendered on canvas (stays fast with 4,000+ points).
-- **Progress saved** in the browser (`localStorage`): collected points, the route and the navigation position.
-- **Export/import data**: under Progress, creates a `.json` file with collected points, filters, position and route so you can continue on another device. Importing replaces the data on that device.
+- **Overall and per-group progress**: total and percentage for the categories turned on, with an option to hide collected points on the map and **Undo** right after marking one.
+- **Everything saved** in the browser (`localStorage`): collected points, filters, options, route and navigation position.
+- **Export/import data**: under Progress, creates a `.json` file with collected points, filters, position, route and options so you can continue on another device. When importing you can **merge** (adds the collected points to yours) or **replace** the data on that device.
 - **Mobile**: full-screen map, top bar and slide-in side menu.
 - **Portuguese and English**, switched instantly with the PT | EN selector. The initial language follows the browser.
 
@@ -139,6 +142,7 @@ firebase deploy --only hosting
 | `public/estradas.bin.gz` | Prebuilt road grid (2048×2048 cells, ~70 KB) |
 | `public/icones.js` | Category SVG icons and the canvas marker |
 | `public/i18n.js` | Portuguese and English strings |
+| `public/sinonimos.js` | Portuguese terms the search accepts for each category |
 | `public/mappoints.json` | Map categories and points |
 | `tools/gerar_estradas.py` | Builds `estradas.bin.gz` from the map tiles |
 
@@ -154,7 +158,7 @@ The script downloads the 1024 tiles at zoom 13 and classifies each 4×4 px cell 
 
 ### Adding a language
 
-Copy the `pt` block in `public/i18n.js` under a new code (e.g. `es`), translate the strings, and add a `<button data-lang="es">ES</button>` to both `.idiomas` selectors in `index.html`.
+Copy the `pt` block in `public/i18n.js` under a new code (e.g. `es`), translate the strings, and add a `<button data-lang="es">ES</button>` to both `.idiomas` selectors in `index.html`. To let the search accept terms in that language, add them to `public/sinonimos.js`.
 
 ## Credits and disclaimer
 

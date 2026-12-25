@@ -9,7 +9,8 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="estradas.js?v=4"></script>
 <script src="icones.js?v=5"></script>
-<script src="i18n.js?v=3"></script>
+<script src="sinonimos.js?v=1"></script>
+<script src="i18n.js?v=4"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&display=swap">
@@ -100,6 +101,16 @@
   .cat-abrir[aria-expanded="true"] span { transform:rotate(-90deg); }
   .cat-grade { grid-auto-flow:row dense; }
 
+  /* progresso geral e por grupo */
+  .prog-total { display:flex; align-items:baseline; gap:8px; font-size:13px; } .prog-total b { font:600 24px/1.1 var(--cond); color:var(--creme); }
+  .prog-barra { height:5px; border-radius:5px; background:rgba(0,0,0,.28); overflow:hidden; margin:4px 0 10px; }
+  .prog-barra i { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,#ff5fae,#ffd4a8); }
+  .prog-linha { display:flex; gap:8px; font-size:12px; } .prog-linha span:first-child { flex:1; min-width:0; } .prog-linha .n { color:var(--sub); }
+  #progresso details summary { cursor:pointer; font-size:12.5px; color:var(--pessego); margin-bottom:8px; }
+
+  .escolha { color:var(--txt); font-size:13px; } .escolha .pilula { display:block; width:100%; margin-top:10px; }
+  .escolha small { display:block; margin:4px 4px 0; color:var(--sub); font-size:11.5px; }
+
   /* pontos individuais: categoria aberta e resultados da busca */
   .itens { grid-column:1/-1; max-height:260px; overflow:auto; border-radius:12px; background:var(--fundo-campo); padding:4px 6px; margin:3px 0 8px; overscroll-behavior:contain; }
   .item { display:flex; align-items:center; gap:6px; border-radius:8px; }
@@ -140,6 +151,7 @@
   #nav .acoes { display:flex; gap:8px; margin-top:12px; }
   #nav .acoes .pilula { flex:1; } #nav .acoes .pri { flex:2.2; font-size:17px; }
   #nav .acoes .peq { flex:0 0 46px; padding:0; font-size:18px; }
+  #navRecalc { display:block; width:100%; margin-top:8px; padding:8px 14px; font-size:13px; } #navRecalc[hidden] { display:none; }
   #nav .atalhos { margin-top:8px; text-align:center; font-size:11px; color:var(--suave); }
   .alvo-pulso { pointer-events:none; }
   .alvo-pulso span { position:absolute; inset:0; border-radius:50%; border:3px solid #ff5fae; box-shadow:0 0 12px #ff5fae; animation:pulso 1.4s ease-out infinite; }
@@ -148,6 +160,10 @@
   .lista div.atual { background:rgba(255,95,174,.35); }
   .lista div.feito { opacity:.45; } .lista div.feito span:first-of-type { text-decoration:line-through; }
   #btnComecar[hidden] { display:none; }
+  #avisoMarca { position:fixed; z-index:1070; top:18px; left:calc(50% + 190px); transform:translateX(-50%); display:flex; align-items:center; gap:12px;
+    max-width:min(420px, calc(100vw - 420px)); padding:8px 8px 8px 16px; border-radius:999px; background:#4a2a4cf2; box-shadow:0 6px 20px #0008; font-size:13px; }
+  #avisoMarca[hidden] { display:none; } #avisoMarca span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #avisoMarca .pilula { flex:none; } body.painel-fechado #avisoMarca { left:50%; }
   body.navegando [data-acao="comecar"] { display:none !important; }
   aside #stats [data-acao="comecar"] { display:none; }   /* no painel já existe o botão da seção */
 
@@ -208,8 +224,9 @@
     .leaflet-popup-content button { padding:9px 12px !important; font-size:14px; }
     #nav, body.painel-fechado #nav { left:8px; right:8px; width:auto; transform:none; bottom:calc(8px + env(safe-area-inset-bottom)); border-radius:18px; }
     body.navegando #resumo { display:none; }
+    #avisoMarca, body.painel-fechado #avisoMarca { top:calc(66px + env(safe-area-inset-top)); left:50%; width:max-content; max-width:calc(100vw - 20px); }
     body.menu-aberto #nav { display:none; }   /* senão o cartão cobre o fim do menu */
-    body.navegando .leaflet-bottom { bottom:200px; }
+    body.navegando .leaflet-bottom { bottom:250px; }
     #nav .atalhos { display:none; }
     #nav .acoes .pilula { min-height:50px; }
   }
@@ -266,10 +283,12 @@
 
     <details class="secao" open>
       <summary data-i18n="secProgresso">Progresso</summary>
+      <div class="cartao" id="progresso"></div>
       <div class="sub" data-i18n="progressoDica">Clique num ponto e marque “coletado”. Fica salvo neste navegador.</div>
+      <label class="chave"><input type="checkbox" id="esconderFeitos"> <span data-i18n="esconderFeitos">Esconder coletados no mapa</span></label>
       <div class="linha"><button class="pilula" id="btnZerar" data-i18n="zerar">Zerar coletados</button></div>
       <div class="titulo-lista" data-i18n="outroDispositivo">Usar em outro dispositivo</div>
-      <div class="sub" data-i18n="transferirDica">Exporte um arquivo aqui, envie para o outro dispositivo e importe lá. Leva os coletados, os filtros, a posição e a rota.</div>
+      <div class="sub" data-i18n="transferirDica">Exporte um arquivo aqui, envie para o outro dispositivo e importe lá. Leva os coletados, os filtros, a posição, a rota e as opções.</div>
       <div class="linha">
         <button class="pilula" id="btnExportar" data-i18n="exportar">Exportar dados</button>
         <button class="pilula" id="btnImportar" data-i18n="importar">Importar dados</button>
@@ -291,6 +310,7 @@
   </div>
 </aside>
 <div id="resumo"></div>
+<div id="avisoMarca" role="status" hidden><span>✓ <b id="avisoNome"></b></span><button class="pilula" id="btnDesfazer" data-i18n="desfazer">Desfazer</button></div>
 <div id="nav" role="region" data-i18n-aria="navRegiao">
   <div class="topo-nav"><span id="navPasso"></span><span class="cont" id="navCont"></span><button class="x" id="navFechar" data-i18n-title="navFechar">✕</button></div>
   <div class="barra"><i id="navBarra"></i></div>
@@ -301,6 +321,7 @@
     <button class="pilula" id="navPular" data-i18n="pular" data-i18n-title="navPular">Pular</button>
     <button class="pilula pri" id="navOk" data-i18n-title="navOk">✓ Concluído</button>
   </div>
+  <button class="pilula" id="navRecalc" data-i18n-title="recalcularDica">↻ Recalcular daqui</button>
   <div class="atalhos" data-i18n="atalhos">Atalhos: Enter = concluído · → pular · ← anterior</div>
 </div>
 
@@ -328,6 +349,13 @@ const catsAbertas = new Set();          // categorias com a lista de pontos aber
 // Rota gerada (salva para sobreviver a recarregar a página) e posição na navegação.
 let rotaAtual = JSON.parse(localStorage.getItem("gta6rota.rota") || "null");   // {ids, trechos, inicio}
 let nav = JSON.parse(localStorage.getItem("gta6rota.nav") || "null") || { ativo: false, idx: 0 };
+// Opções do painel que ficam salvas (e vão no arquivo exportado).
+const OPCOES = ["porEstrada", "ocultarFeitos", "mostrarNums", "esconderFeitos"];
+const lerOpcoes = () => Object.fromEntries(OPCOES.map(id => [id, document.getElementById(id).checked]));
+const salvarOpcoes = () => localStorage.setItem("gta6rota.opcoes", JSON.stringify(lerOpcoes()));
+function aplicarOpcoes(o) { OPCOES.forEach(id => { if (o && typeof o[id] === "boolean") document.getElementById(id).checked = o[id]; }); }
+aplicarOpcoes(JSON.parse(localStorage.getItem("gta6rota.opcoes") || "null"));
+OPCOES.forEach(id => document.getElementById(id).addEventListener("change", salvarOpcoes));
 const salvarNav = () => localStorage.setItem("gta6rota.nav", JSON.stringify(nav));
 
 // ---------- mapa ----------
@@ -391,12 +419,19 @@ function textoContagem(id) {
 const norm = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const aoMudarSel = () => { salvarSel(); montarFiltros(); desenharPontos(); };
 const MAX_RESULTADOS = 60;
+// Título como a busca o enxerga: em inglês, como no mapa, mais os termos em português.
+const textosBusca = new Map();
+function textoBusca(titulo) {
+  if (!textosBusca.has(titulo)) textosBusca.set(titulo, norm(titulo + " " + (SINONIMOS[titulo] || "")));
+  return textosBusca.get(titulo);
+}
+const contemTudo = (texto, palavras) => palavras.every(p => texto.includes(p));
 // Pontos cujo nome (ou nome + categoria) contém todas as palavras; nome batendo inteiro vem primeiro.
 function buscarPontos(termo) {
   const palavras = termo.split(/\s+/).filter(Boolean), noNome = [], naCat = [];
   dados.locs.forEach(l => {
-    const nome = norm(nomePonto.get(l[0])), cat = norm((catInfo.get(l[1]) || {}).title || "");
-    if (palavras.every(p => nome.includes(p))) noNome.push(l);
+    const nome = norm(nomePonto.get(l[0])), cat = textoBusca((catInfo.get(l[1]) || {}).title || "");
+    if (contemTudo(nome, palavras)) noNome.push(l);
     else if (palavras.every(p => nome.includes(p) || cat.includes(p))) naCat.push(l);
   });
   return noNome.concat(naCat);
@@ -425,14 +460,33 @@ function atualizarMarcados() {
     const feito = feitos.has(+d.dataset.ponto); d.classList.toggle("feito", feito); d.querySelector("input").checked = feito;
   });
   document.querySelectorAll("#cats [data-cat]").forEach(b => { b.querySelector(".n").textContent = textoContagem(+b.dataset.cat); });
+  montarProgresso();
+}
+// Coletados nas categorias ligadas: total e por grupo. Arredonda para baixo, para 100% só aparecer com tudo coletado.
+let gruposAbertos = false;
+function montarProgresso() {
+  const box = document.getElementById("progresso"), linhas = [];
+  let c = 0, n = 0;
+  dados.groups.forEach(g => {
+    const ls = g.cats.filter(x => sel.has(x.id)).flatMap(x => locsPorCat.get(x.id) || []);
+    if (!ls.length) return;
+    const cg = ls.filter(l => feitos.has(l[0])).length;
+    c += cg; n += ls.length; linhas.push([g.title, cg, ls.length]);
+  });
+  const pct = (a, b) => b ? Math.floor(100 * a / b) : 0, barra = (a, b) => `<div class="prog-barra"><i style="width:${b ? 100 * a / b : 0}%"></i></div>`;
+  box.innerHTML = `<div class="prog-total"><b>${pct(c, n)}%</b><span>${t("coletados", { c, n })}</span></div>${barra(c, n)}
+    <div class="sub">${t("progressoBase")}</div>` + (linhas.length ? `<details${gruposAbertos ? " open" : ""} style="margin-top:8px"><summary>${t("porGrupo")}</summary>`
+    + linhas.map(([nome, a, b]) => `<div class="prog-linha"><span>${nome}</span><span class="n">${a}/${b} · ${pct(a, b)}%</span></div>${barra(a, b)}`).join("") + "</details>" : "");
+  const det = box.querySelector("details"); if (det) det.ontoggle = () => { gruposAbertos = det.open; };
 }
 function montarFiltros() {
   const box = document.getElementById("cats"), termo = norm(document.getElementById("busca").value.trim());
+  const palavras = termo.split(/\s+/).filter(Boolean);
   box.innerHTML = "";
   let algum = false;
   dados.groups.forEach(g => {
     let cats = g.cats.filter(c => contar(c.id) > 0);
-    if (termo && !norm(g.title).includes(termo)) cats = cats.filter(c => norm(c.title).includes(termo));
+    if (termo && !contemTudo(textoBusca(g.title), palavras)) cats = cats.filter(c => contemTudo(textoBusca(c.title), palavras));
     if (!cats.length) return;
     algum = true;
     const ligados = cats.filter(c => sel.has(c.id)).length;
@@ -470,6 +524,7 @@ function montarFiltros() {
   if (!algum) box.innerHTML = `<div class="vazio">${t("nenhumaCat")}</div>`;
   const nPts = dados.locs.filter(l => sel.has(l[1])).length;
   document.getElementById("contSel").textContent = t("pontosVisiveis", { n: nPts });
+  montarProgresso();
 }
 
 function pontosAtivos() {
@@ -484,10 +539,12 @@ map.on("zoomend", () => { const r = tamIcone(); camPontos.eachLayer(m => m.setRa
 function desenharPontos() {
   camPontos.clearLayers();
   if (!dados) return;
+  const esconder = document.getElementById("esconderFeitos").checked;
   dados.locs.forEach(l => {
     if (!sel.has(l[1])) return;
     const info = catInfo.get(l[1]) || { color: "#fff", title: "?" };
     const feito = feitos.has(l[0]);
+    if (feito && esconder) return;
     const m = new L.IconeCanvas([l[3], l[4]], { renderer: render, radius: tamIcone(), img: Icones.img(l[1]), feito, bubblingMouseEvents: false });
     m.bindPopup(() => conteudoPopup(l));
     m.addTo(camPontos);
@@ -505,10 +562,29 @@ function conteudoPopup(l) {
 function alternarFeito(id) {
   map.closePopup();
   if (nav.ativo && idAtual() === id && !feitos.has(id)) return navConcluir();
-  feitos.has(id) ? feitos.delete(id) : feitos.add(id);
+  const marcar = !feitos.has(id);
+  marcar ? feitos.add(id) : feitos.delete(id);
   aoMudarFeitos();
+  if (marcar) avisarMarcado(id);
 }
-function aoMudarFeitos() { salvarFeitos(); desenharPontos(); redesenharRota(); atualizarNav(); atualizarMarcados(); }
+// Aviso com "Desfazer" logo após marcar um ponto. idx: posição na rota, quando foi pelo Concluído.
+let ultimaMarca = null;
+function avisarMarcado(id, idx) {
+  fecharAviso();
+  ultimaMarca = { id, idx, rota: rotaAtual, timer: setTimeout(fecharAviso, 6000) };
+  document.getElementById("avisoNome").textContent = nomePonto.get(id);
+  document.getElementById("avisoMarca").hidden = false;
+}
+function fecharAviso() {
+  if (ultimaMarca) clearTimeout(ultimaMarca.timer);
+  ultimaMarca = null; document.getElementById("avisoMarca").hidden = true;
+}
+document.getElementById("btnDesfazer").onclick = () => {
+  const m = ultimaMarca; if (!m) return;
+  feitos.delete(m.id); aoMudarFeitos();
+  if (m.idx !== undefined && nav.ativo && rotaAtual === m.rota) irPara(m.idx);
+};
+function aoMudarFeitos() { fecharAviso(); salvarFeitos(); desenharPontos(); redesenharRota(); atualizarNav(); atualizarMarcados(); }
 // Mostra um ponto no mapa, mesmo que a categoria dele esteja escondida.
 function verPonto(l) {
   fecharMenu(); map.closePopup();
@@ -585,46 +661,73 @@ function orOpt(P, ord, limiteMs) {
   return ord;
 }
 
-function gerarRota() {
+let calculando = false;
+async function gerarRota() {
+  if (calculando) return;
   if (!dados) return alerta("aguardePontos");
   if (!inicio) return alerta("cliqueMapa");
   const alvos = pontosAtivos();
   if (!alvos.length) return alerta("nenhumPonto");
   setStats(() => t("calculando"));
   pararNav();
-  if (document.getElementById("porEstrada").checked) {
-    if (!Estradas.pronto) return alerta("estradasCarregando");
-    return gerarRotaEstrada(alvos);
-  }
-  setTimeout(() => {
-    const P = [proj(...inicio), ...alvos.map(l => proj(l[3], l[4]))];
-    let ord = vizinhoMaisProximo(P);
-    ord = doisOpt(P, ord, 2500);
-    ord = orOpt(P, ord, 2000);
-    ord = doisOpt(P, ord, 1000);
-    const seq = ord.slice(1).map(i => alvos[i - 1]);
-    let total = 0; for (let i = 1; i < ord.length; i++) total += dist(P[ord[i - 1]], P[ord[i]]);
-    desenharRota(seq);
-    const nn = (() => { const o = vizinhoMaisProximo(P); let t = 0; for (let i = 1; i < o.length; i++) t += dist(P[o[i - 1]], P[o[i]]); return t; })();
-    const p = (100 * (1 - total / nn)).toFixed(0);
-    setStats(() => t("rotaReta", { n: seq.length, p }) + btnComecarHtml());
-  }, 30);
+  const r = await calcularRota(alvos, inicio);
+  if (r) { desenharRota(r.seq, r.trechos); setStats(r.resumo); }
+}
+// Último ponto coletado antes do atual (onde a pessoa deve estar) ou, sem nenhum, o começo da rota.
+function origemAtual() {
+  const seq = seqAtual();
+  for (let i = Math.min(nav.idx, seq.length) - 1; i >= 0; i--) if (feitos.has(seq[i][0])) return [seq[i][3], seq[i][4]];
+  return rotaAtual.inicio || inicio;
+}
+// Refaz a rota só com os pontos dela que ainda faltam (inclusive os pulados), saindo de onde a pessoa está.
+async function recalcularRota() {
+  if (calculando || !rotaAtual || !nav.ativo) return;
+  const antes = rotaAtual, origem = origemAtual(), alvos = seqAtual().filter(l => !feitos.has(l[0]));
+  if (!alvos.length) return;
+  const btn = document.getElementById("navRecalc"); btn.disabled = true; btn.textContent = t("calculando");
+  const r = await calcularRota(alvos, origem);
+  btn.disabled = false; btn.textContent = t(r ? "recalcular" : "recalcularErro");
+  if (!r || rotaAtual !== antes || !nav.ativo) return;   // rota apagada ou navegação encerrada durante o cálculo
+  inicio = origem; localStorage.setItem(LS.ini, JSON.stringify(inicio)); desenharInicio();
+  desenharRota(r.seq, r.trechos); setStats(r.resumo);
+  comecarNav(true);
+}
+// Devolve { seq, trechos, resumo } ou null se não deu (o motivo fica no cartão da rota).
+async function calcularRota(alvos, origem) {
+  const estrada = document.getElementById("porEstrada").checked;
+  if (estrada && !Estradas.pronto) { alerta("estradasCarregando"); return null; }
+  calculando = true;
+  try { return await (estrada ? calcularPorEstrada(alvos, origem) : calcularReta(alvos, origem)); }
+  catch (e) { alerta("erroRota", { e: e.message }); return null; }
+  finally { calculando = false; }
 }
 
-async function gerarRotaEstrada(alvos) {
+async function calcularReta(alvos, origem) {
+  await new Promise(r => setTimeout(r, 30));   // deixa a tela mostrar "Calculando…"
+  const P = [proj(...origem), ...alvos.map(l => proj(l[3], l[4]))];
+  let ord = vizinhoMaisProximo(P);
+  ord = doisOpt(P, ord, 2500);
+  ord = orOpt(P, ord, 2000);
+  ord = doisOpt(P, ord, 1000);
+  const seq = ord.slice(1).map(i => alvos[i - 1]);
+  let total = 0; for (let i = 1; i < ord.length; i++) total += dist(P[ord[i - 1]], P[ord[i]]);
+  const nn = (() => { const o = vizinhoMaisProximo(P); let t = 0; for (let i = 1; i < o.length; i++) t += dist(P[o[i - 1]], P[o[i]]); return t; })();
+  const p = (100 * (1 - total / nn)).toFixed(0);
+  return { seq, resumo: () => t("rotaReta", { n: seq.length, p }) + btnComecarHtml() };
+}
+
+async function calcularPorEstrada(alvos, origem) {
   const btn = document.getElementById("btnRota"); btn.disabled = true;
   try {
-    const r = await Estradas.rota(map, [inicio, ...alvos.map(l => [l[3], l[4]])], m => {
+    const r = await Estradas.rota(map, [origem, ...alvos.map(l => [l[3], l[4]])], m => {
       setStats(() => `${t("fase_" + m.fase)}… ${m.total > 1 ? Math.round(100 * m.feito / m.total) + "%" : ""}`);
     });
     const seq = r.ordem.slice(1).map(i => alvos[i - 1]);
-    desenharRota(seq, r.trechos);
     const falhos = r.trechos.filter(t => !t).length;
     const p = Math.max(0, 100 * (1 - r.total / r.nn)).toFixed(0);
-    setStats(() => t("rotaRuas", { n: seq.length, p })
-      + (falhos ? `<br><span class="aviso">${t("trechosFalhos", { n: falhos })}</span>` : "") + btnComecarHtml());
-  } catch (e) { alerta("erroRota", { e: e.message }); }
-  btn.disabled = false;
+    return { seq, trechos: r.trechos, resumo: () => t("rotaRuas", { n: seq.length, p })
+      + (falhos ? `<br><span class="aviso">${t("trechosFalhos", { n: falhos })}</span>` : "") + btnComecarHtml() };
+  } finally { btn.disabled = false; }
 }
 
 const btnComecarHtml = () => `<div style="margin-top:8px"><button class="pilula pri" data-acao="comecar" style="width:100%">${t("comecar")}</button></div>`;
@@ -689,11 +792,11 @@ function redesenharRota() {
 
 // ---------- navegação ("Começar rota") ----------
 function proximoPendente(de) { const ids = rotaAtual.ids; let i = de; while (i < ids.length && feitos.has(ids[i])) i++; return i; }
-function comecarNav() {
+function comecarNav(manterZoom) {
   if (!rotaAtual || !rotaAtual.ids.length) return alerta("gereRota");
   nav = { ativo: true, idx: proximoPendente(0) }; salvarNav();
   document.body.classList.add("navegando"); abrirMenu(false);
-  redesenharRota(); atualizarNav(); focarAtual();
+  redesenharRota(); atualizarNav(); manterZoom ? centralizarAtual() : focarAtual();
 }
 function pararNav() {
   nav = { ativo: false, idx: 0 }; salvarNav();
@@ -704,9 +807,9 @@ function irPara(i) {
   redesenharRota(); atualizarNav(); centralizarAtual();
 }
 function navConcluir() {
-  const id = idAtual(); if (id === undefined) return;
+  const id = idAtual(), idx = nav.idx; if (id === undefined) return;
   feitos.add(id); salvarFeitos(); desenharPontos(); atualizarMarcados();
-  irPara(proximoPendente(nav.idx + 1));
+  irPara(proximoPendente(idx + 1)); avisarMarcado(id, idx);
 }
 function navDesmarcar() { const id = idAtual(); if (id === undefined) return; feitos.delete(id); aoMudarFeitos(); }
 function atualizarNav() {
@@ -715,6 +818,8 @@ function atualizarNav() {
   const coletados = rotaAtual.ids.filter(id => feitos.has(id)).length;
   document.getElementById("navCont").textContent = t("coletados", { c: coletados, n });
   document.getElementById("navBarra").style.width = (100 * coletados / Math.max(1, n)) + "%";
+  const recalc = document.getElementById("navRecalc"); recalc.hidden = coletados === n;
+  if (!calculando) recalc.textContent = t("recalcular");
   const ok = document.getElementById("navOk"), dica = document.getElementById("navDica");
   if (!l) {
     document.getElementById("navPasso").textContent = t("fimRota");
@@ -739,7 +844,7 @@ function atualizarNav() {
 // Espaço do mapa coberto pelo painel e pelo cartão de navegação.
 function margensNav() {
   const cel = celular(), painel = !cel && !document.body.classList.contains("painel-fechado");
-  return { paddingTopLeft: [painel ? 400 : 40, cel ? 40 : 50], paddingBottomRight: [40, cel ? 230 : 210] };
+  return { paddingTopLeft: [painel ? 400 : 40, cel ? 40 : 50], paddingBottomRight: [40, cel ? 280 : 250] };
 }
 let zoomDoVoo = null;   // zoom de destino enquanto o enquadramento inicial ainda está animando
 map.on("moveend", () => { zoomDoVoo = null; });
@@ -771,6 +876,7 @@ function restaurarRota() {
 }
 document.addEventListener("click", e => { if (e.target instanceof Element && e.target.closest('[data-acao="comecar"]')) comecarNav(); });
 document.getElementById("navFechar").onclick = pararNav;
+document.getElementById("navRecalc").onclick = recalcularRota;
 document.getElementById("navPular").onclick = () => irPara(proximoPendente(nav.idx + 1));
 document.getElementById("navAnt").onclick = () => irPara(nav.idx - 1);
 document.addEventListener("keydown", e => {
@@ -823,7 +929,7 @@ document.getElementById("btnZerar").onclick = () => { if (confirm(t("confirmZera
 // ---------- exportar / importar (levar os dados para outro dispositivo) ----------
 function exportarDados() {
   const copia = { app: "gta6rota", versao: 1, exportadoEm: new Date().toISOString(),
-    sel: [...sel], feitos: [...feitos], inicio, rota: rotaAtual, nav };
+    sel: [...sel], feitos: [...feitos], inicio, rota: rotaAtual, nav, opcoes: lerOpcoes() };
   const url = URL.createObjectURL(new Blob([JSON.stringify(copia)], { type: "application/json" }));
   const a = document.createElement("a"); a.href = url; a.download = `gta6-rota-${copia.exportadoEm.slice(0, 10)}.json`;
   document.body.appendChild(a); a.click(); a.remove();
@@ -845,6 +951,7 @@ function lerCopia(texto) {
     inicio: coord(c.inicio) ? c.inicio : null,
     rota: rotaOk ? { ids: r.ids, inicio: r.inicio, trechos: r.trechos ?? null } : null,
     rotaDescartada: !!r && !rotaOk,
+    opcoes: c.opcoes && typeof c.opcoes === "object" ? c.opcoes : null,
     nav: rotaOk && c.nav && c.nav.ativo === true ? { ativo: true, idx: Math.max(0, Math.min(idx, r.ids.length)) } : { ativo: false, idx: 0 },
   };
 }
@@ -854,10 +961,37 @@ async function importarDados(arquivo) {
   let texto; try { texto = await arquivo.text(); } catch (e) { return avisar("importarInvalido"); }
   const c = lerCopia(texto);
   if (!c) return avisar("importarInvalido");
-  if (!confirm(t("confirmImportar", { n: new Set(c.feitos).size, atual: feitos.size }))) return;
-  map.closePopup(); apagarRota();
+  copiaLida = c;
+  statusTransf(() => {
+    const doArquivo = new Set(c.feitos), novos = [...doArquivo].filter(id => !feitos.has(id)).length;
+    return `<div class="cartao escolha">${t("escolhaImportar", { n: doArquivo.size, atual: feitos.size, novos })}
+      <button class="pilula pri" data-importar="juntar">${t("juntar")}</button><small>${t("juntarDica")}</small>
+      <button class="pilula" data-importar="substituir">${t("substituir")}</button><small>${t("substituirDica")}</small>
+      <button class="pilula" data-importar="cancelar">${t("cancelar")}</button></div>`;
+  });
+  document.getElementById("transfStatus").scrollIntoView({ block: "nearest" });
+}
+let copiaLida = null;   // arquivo já conferido, esperando a escolha entre juntar e substituir
+document.getElementById("transfStatus").addEventListener("click", e => {
+  const b = e.target.closest("[data-importar]"), c = copiaLida; if (!b || !c) return;
+  copiaLida = null;
+  if (b.dataset.importar === "juntar") juntarDados(c);
+  else if (b.dataset.importar === "substituir") substituirDados(c);
+  else statusTransf(() => "");
+});
+// Soma os coletados do arquivo aos daqui; filtros, posição, rota e opções deste dispositivo ficam como estão.
+function juntarDados(c) {
+  const antes = feitos.size, atualPendente = nav.ativo && idAtual() !== undefined && !feitos.has(idAtual());
+  map.closePopup(); c.feitos.forEach(id => feitos.add(id));
+  aoMudarFeitos();
+  if (atualPendente && feitos.has(idAtual())) irPara(proximoPendente(nav.idx));
+  const novos = feitos.size - antes, n = feitos.size;
+  statusTransf(() => t("juntado", { novos, n }));
+}
+function substituirDados(c) {
+  fecharAviso(); map.closePopup(); apagarRota();
   sel = new Set(c.sel); feitos = new Set(c.feitos); inicio = c.inicio; rotaAtual = c.rota; nav = c.nav;
-  salvarSel(); salvarFeitos(); salvarNav();
+  salvarSel(); salvarFeitos(); salvarNav(); aplicarOpcoes(c.opcoes); salvarOpcoes();
   if (inicio) localStorage.setItem(LS.ini, JSON.stringify(inicio)); else localStorage.removeItem(LS.ini);
   if (rotaAtual) salvarRota();
   setStats(() => t("statsInicial"));
@@ -874,7 +1008,7 @@ document.getElementById("arqImportar").onchange = async e => {
   await importarDados(arq); e.target.value = "";   // limpa para poder escolher o mesmo arquivo de novo
 };
 document.getElementById("mostrarNums").onchange = () => redesenharRota();
-document.getElementById("ocultarFeitos").onchange = () => {};
+document.getElementById("esconderFeitos").onchange = () => { map.closePopup(); desenharPontos(); };
 
 // ---------- celular ----------
 const mq = window.matchMedia("(max-width: 768px)");
