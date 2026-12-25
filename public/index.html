@@ -9,7 +9,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="estradas.js?v=4"></script>
 <script src="icones.js?v=5"></script>
-<script src="i18n.js?v=3"></script>
+<script src="i18n.js?v=4"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500;600;700&display=swap">
@@ -99,6 +99,9 @@
   .cat-abrir span { display:inline-block; transform:rotate(90deg); transition:transform .15s; }
   .cat-abrir[aria-expanded="true"] span { transform:rotate(-90deg); }
   .cat-grade { grid-auto-flow:row dense; }
+
+  .escolha { color:var(--txt); font-size:13px; } .escolha .pilula { display:block; width:100%; margin-top:10px; }
+  .escolha small { display:block; margin:4px 4px 0; color:var(--sub); font-size:11.5px; }
 
   /* pontos individuais: categoria aberta e resultados da busca */
   .itens { grid-column:1/-1; max-height:260px; overflow:auto; border-radius:12px; background:var(--fundo-campo); padding:4px 6px; margin:3px 0 8px; overscroll-behavior:contain; }
@@ -269,7 +272,7 @@
       <div class="sub" data-i18n="progressoDica">Clique num ponto e marque “coletado”. Fica salvo neste navegador.</div>
       <div class="linha"><button class="pilula" id="btnZerar" data-i18n="zerar">Zerar coletados</button></div>
       <div class="titulo-lista" data-i18n="outroDispositivo">Usar em outro dispositivo</div>
-      <div class="sub" data-i18n="transferirDica">Exporte um arquivo aqui, envie para o outro dispositivo e importe lá. Leva os coletados, os filtros, a posição e a rota.</div>
+      <div class="sub" data-i18n="transferirDica">Exporte um arquivo aqui, envie para o outro dispositivo e importe lá. Leva os coletados, os filtros, a posição, a rota e as opções.</div>
       <div class="linha">
         <button class="pilula" id="btnExportar" data-i18n="exportar">Exportar dados</button>
         <button class="pilula" id="btnImportar" data-i18n="importar">Importar dados</button>
@@ -328,6 +331,13 @@ const catsAbertas = new Set();          // categorias com a lista de pontos aber
 // Rota gerada (salva para sobreviver a recarregar a página) e posição na navegação.
 let rotaAtual = JSON.parse(localStorage.getItem("gta6rota.rota") || "null");   // {ids, trechos, inicio}
 let nav = JSON.parse(localStorage.getItem("gta6rota.nav") || "null") || { ativo: false, idx: 0 };
+// Opções do painel que ficam salvas (e vão no arquivo exportado).
+const OPCOES = ["porEstrada", "ocultarFeitos", "mostrarNums"];
+const lerOpcoes = () => Object.fromEntries(OPCOES.map(id => [id, document.getElementById(id).checked]));
+const salvarOpcoes = () => localStorage.setItem("gta6rota.opcoes", JSON.stringify(lerOpcoes()));
+function aplicarOpcoes(o) { OPCOES.forEach(id => { if (o && typeof o[id] === "boolean") document.getElementById(id).checked = o[id]; }); }
+aplicarOpcoes(JSON.parse(localStorage.getItem("gta6rota.opcoes") || "null"));
+OPCOES.forEach(id => document.getElementById(id).addEventListener("change", salvarOpcoes));
 const salvarNav = () => localStorage.setItem("gta6rota.nav", JSON.stringify(nav));
 
 // ---------- mapa ----------
@@ -823,7 +833,7 @@ document.getElementById("btnZerar").onclick = () => { if (confirm(t("confirmZera
 // ---------- exportar / importar (levar os dados para outro dispositivo) ----------
 function exportarDados() {
   const copia = { app: "gta6rota", versao: 1, exportadoEm: new Date().toISOString(),
-    sel: [...sel], feitos: [...feitos], inicio, rota: rotaAtual, nav };
+    sel: [...sel], feitos: [...feitos], inicio, rota: rotaAtual, nav, opcoes: lerOpcoes() };
   const url = URL.createObjectURL(new Blob([JSON.stringify(copia)], { type: "application/json" }));
   const a = document.createElement("a"); a.href = url; a.download = `gta6-rota-${copia.exportadoEm.slice(0, 10)}.json`;
   document.body.appendChild(a); a.click(); a.remove();
@@ -845,6 +855,7 @@ function lerCopia(texto) {
     inicio: coord(c.inicio) ? c.inicio : null,
     rota: rotaOk ? { ids: r.ids, inicio: r.inicio, trechos: r.trechos ?? null } : null,
     rotaDescartada: !!r && !rotaOk,
+    opcoes: c.opcoes && typeof c.opcoes === "object" ? c.opcoes : null,
     nav: rotaOk && c.nav && c.nav.ativo === true ? { ativo: true, idx: Math.max(0, Math.min(idx, r.ids.length)) } : { ativo: false, idx: 0 },
   };
 }
@@ -854,10 +865,37 @@ async function importarDados(arquivo) {
   let texto; try { texto = await arquivo.text(); } catch (e) { return avisar("importarInvalido"); }
   const c = lerCopia(texto);
   if (!c) return avisar("importarInvalido");
-  if (!confirm(t("confirmImportar", { n: new Set(c.feitos).size, atual: feitos.size }))) return;
+  copiaLida = c;
+  statusTransf(() => {
+    const doArquivo = new Set(c.feitos), novos = [...doArquivo].filter(id => !feitos.has(id)).length;
+    return `<div class="cartao escolha">${t("escolhaImportar", { n: doArquivo.size, atual: feitos.size, novos })}
+      <button class="pilula pri" data-importar="juntar">${t("juntar")}</button><small>${t("juntarDica")}</small>
+      <button class="pilula" data-importar="substituir">${t("substituir")}</button><small>${t("substituirDica")}</small>
+      <button class="pilula" data-importar="cancelar">${t("cancelar")}</button></div>`;
+  });
+  document.getElementById("transfStatus").scrollIntoView({ block: "nearest" });
+}
+let copiaLida = null;   // arquivo já conferido, esperando a escolha entre juntar e substituir
+document.getElementById("transfStatus").addEventListener("click", e => {
+  const b = e.target.closest("[data-importar]"), c = copiaLida; if (!b || !c) return;
+  copiaLida = null;
+  if (b.dataset.importar === "juntar") juntarDados(c);
+  else if (b.dataset.importar === "substituir") substituirDados(c);
+  else statusTransf(() => "");
+});
+// Soma os coletados do arquivo aos daqui; filtros, posição, rota e opções deste dispositivo ficam como estão.
+function juntarDados(c) {
+  const antes = feitos.size, atualPendente = nav.ativo && idAtual() !== undefined && !feitos.has(idAtual());
+  map.closePopup(); c.feitos.forEach(id => feitos.add(id));
+  aoMudarFeitos();
+  if (atualPendente && feitos.has(idAtual())) irPara(proximoPendente(nav.idx));
+  const novos = feitos.size - antes, n = feitos.size;
+  statusTransf(() => t("juntado", { novos, n }));
+}
+function substituirDados(c) {
   map.closePopup(); apagarRota();
   sel = new Set(c.sel); feitos = new Set(c.feitos); inicio = c.inicio; rotaAtual = c.rota; nav = c.nav;
-  salvarSel(); salvarFeitos(); salvarNav();
+  salvarSel(); salvarFeitos(); salvarNav(); aplicarOpcoes(c.opcoes); salvarOpcoes();
   if (inicio) localStorage.setItem(LS.ini, JSON.stringify(inicio)); else localStorage.removeItem(LS.ini);
   if (rotaAtual) salvarRota();
   setStats(() => t("statsInicial"));
@@ -874,7 +912,6 @@ document.getElementById("arqImportar").onchange = async e => {
   await importarDados(arq); e.target.value = "";   // limpa para poder escolher o mesmo arquivo de novo
 };
 document.getElementById("mostrarNums").onchange = () => redesenharRota();
-document.getElementById("ocultarFeitos").onchange = () => {};
 
 // ---------- celular ----------
 const mq = window.matchMedia("(max-width: 768px)");
