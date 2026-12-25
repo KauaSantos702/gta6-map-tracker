@@ -151,6 +151,10 @@
   .lista div.atual { background:rgba(255,95,174,.35); }
   .lista div.feito { opacity:.45; } .lista div.feito span:first-of-type { text-decoration:line-through; }
   #btnComecar[hidden] { display:none; }
+  #avisoMarca { position:fixed; z-index:1070; top:18px; left:calc(50% + 190px); transform:translateX(-50%); display:flex; align-items:center; gap:12px;
+    max-width:min(420px, calc(100vw - 420px)); padding:8px 8px 8px 16px; border-radius:999px; background:#4a2a4cf2; box-shadow:0 6px 20px #0008; font-size:13px; }
+  #avisoMarca[hidden] { display:none; } #avisoMarca span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #avisoMarca .pilula { flex:none; } body.painel-fechado #avisoMarca { left:50%; }
   body.navegando [data-acao="comecar"] { display:none !important; }
   aside #stats [data-acao="comecar"] { display:none; }   /* no painel já existe o botão da seção */
 
@@ -211,6 +215,7 @@
     .leaflet-popup-content button { padding:9px 12px !important; font-size:14px; }
     #nav, body.painel-fechado #nav { left:8px; right:8px; width:auto; transform:none; bottom:calc(8px + env(safe-area-inset-bottom)); border-radius:18px; }
     body.navegando #resumo { display:none; }
+    #avisoMarca, body.painel-fechado #avisoMarca { top:calc(66px + env(safe-area-inset-top)); left:50%; width:max-content; max-width:calc(100vw - 20px); }
     body.menu-aberto #nav { display:none; }   /* senão o cartão cobre o fim do menu */
     body.navegando .leaflet-bottom { bottom:200px; }
     #nav .atalhos { display:none; }
@@ -270,6 +275,7 @@
     <details class="secao" open>
       <summary data-i18n="secProgresso">Progresso</summary>
       <div class="sub" data-i18n="progressoDica">Clique num ponto e marque “coletado”. Fica salvo neste navegador.</div>
+      <label class="chave"><input type="checkbox" id="esconderFeitos"> <span data-i18n="esconderFeitos">Esconder coletados no mapa</span></label>
       <div class="linha"><button class="pilula" id="btnZerar" data-i18n="zerar">Zerar coletados</button></div>
       <div class="titulo-lista" data-i18n="outroDispositivo">Usar em outro dispositivo</div>
       <div class="sub" data-i18n="transferirDica">Exporte um arquivo aqui, envie para o outro dispositivo e importe lá. Leva os coletados, os filtros, a posição, a rota e as opções.</div>
@@ -294,6 +300,7 @@
   </div>
 </aside>
 <div id="resumo"></div>
+<div id="avisoMarca" role="status" hidden><span>✓ <b id="avisoNome"></b></span><button class="pilula" id="btnDesfazer" data-i18n="desfazer">Desfazer</button></div>
 <div id="nav" role="region" data-i18n-aria="navRegiao">
   <div class="topo-nav"><span id="navPasso"></span><span class="cont" id="navCont"></span><button class="x" id="navFechar" data-i18n-title="navFechar">✕</button></div>
   <div class="barra"><i id="navBarra"></i></div>
@@ -332,7 +339,7 @@ const catsAbertas = new Set();          // categorias com a lista de pontos aber
 let rotaAtual = JSON.parse(localStorage.getItem("gta6rota.rota") || "null");   // {ids, trechos, inicio}
 let nav = JSON.parse(localStorage.getItem("gta6rota.nav") || "null") || { ativo: false, idx: 0 };
 // Opções do painel que ficam salvas (e vão no arquivo exportado).
-const OPCOES = ["porEstrada", "ocultarFeitos", "mostrarNums"];
+const OPCOES = ["porEstrada", "ocultarFeitos", "mostrarNums", "esconderFeitos"];
 const lerOpcoes = () => Object.fromEntries(OPCOES.map(id => [id, document.getElementById(id).checked]));
 const salvarOpcoes = () => localStorage.setItem("gta6rota.opcoes", JSON.stringify(lerOpcoes()));
 function aplicarOpcoes(o) { OPCOES.forEach(id => { if (o && typeof o[id] === "boolean") document.getElementById(id).checked = o[id]; }); }
@@ -494,10 +501,12 @@ map.on("zoomend", () => { const r = tamIcone(); camPontos.eachLayer(m => m.setRa
 function desenharPontos() {
   camPontos.clearLayers();
   if (!dados) return;
+  const esconder = document.getElementById("esconderFeitos").checked;
   dados.locs.forEach(l => {
     if (!sel.has(l[1])) return;
     const info = catInfo.get(l[1]) || { color: "#fff", title: "?" };
     const feito = feitos.has(l[0]);
+    if (feito && esconder) return;
     const m = new L.IconeCanvas([l[3], l[4]], { renderer: render, radius: tamIcone(), img: Icones.img(l[1]), feito, bubblingMouseEvents: false });
     m.bindPopup(() => conteudoPopup(l));
     m.addTo(camPontos);
@@ -515,10 +524,29 @@ function conteudoPopup(l) {
 function alternarFeito(id) {
   map.closePopup();
   if (nav.ativo && idAtual() === id && !feitos.has(id)) return navConcluir();
-  feitos.has(id) ? feitos.delete(id) : feitos.add(id);
+  const marcar = !feitos.has(id);
+  marcar ? feitos.add(id) : feitos.delete(id);
   aoMudarFeitos();
+  if (marcar) avisarMarcado(id);
 }
-function aoMudarFeitos() { salvarFeitos(); desenharPontos(); redesenharRota(); atualizarNav(); atualizarMarcados(); }
+// Aviso com "Desfazer" logo após marcar um ponto. idx: posição na rota, quando foi pelo Concluído.
+let ultimaMarca = null;
+function avisarMarcado(id, idx) {
+  fecharAviso();
+  ultimaMarca = { id, idx, rota: rotaAtual, timer: setTimeout(fecharAviso, 6000) };
+  document.getElementById("avisoNome").textContent = nomePonto.get(id);
+  document.getElementById("avisoMarca").hidden = false;
+}
+function fecharAviso() {
+  if (ultimaMarca) clearTimeout(ultimaMarca.timer);
+  ultimaMarca = null; document.getElementById("avisoMarca").hidden = true;
+}
+document.getElementById("btnDesfazer").onclick = () => {
+  const m = ultimaMarca; if (!m) return;
+  feitos.delete(m.id); aoMudarFeitos();
+  if (m.idx !== undefined && nav.ativo && rotaAtual === m.rota) irPara(m.idx);
+};
+function aoMudarFeitos() { fecharAviso(); salvarFeitos(); desenharPontos(); redesenharRota(); atualizarNav(); atualizarMarcados(); }
 // Mostra um ponto no mapa, mesmo que a categoria dele esteja escondida.
 function verPonto(l) {
   fecharMenu(); map.closePopup();
@@ -714,9 +742,9 @@ function irPara(i) {
   redesenharRota(); atualizarNav(); centralizarAtual();
 }
 function navConcluir() {
-  const id = idAtual(); if (id === undefined) return;
+  const id = idAtual(), idx = nav.idx; if (id === undefined) return;
   feitos.add(id); salvarFeitos(); desenharPontos(); atualizarMarcados();
-  irPara(proximoPendente(nav.idx + 1));
+  irPara(proximoPendente(idx + 1)); avisarMarcado(id, idx);
 }
 function navDesmarcar() { const id = idAtual(); if (id === undefined) return; feitos.delete(id); aoMudarFeitos(); }
 function atualizarNav() {
@@ -893,7 +921,7 @@ function juntarDados(c) {
   statusTransf(() => t("juntado", { novos, n }));
 }
 function substituirDados(c) {
-  map.closePopup(); apagarRota();
+  fecharAviso(); map.closePopup(); apagarRota();
   sel = new Set(c.sel); feitos = new Set(c.feitos); inicio = c.inicio; rotaAtual = c.rota; nav = c.nav;
   salvarSel(); salvarFeitos(); salvarNav(); aplicarOpcoes(c.opcoes); salvarOpcoes();
   if (inicio) localStorage.setItem(LS.ini, JSON.stringify(inicio)); else localStorage.removeItem(LS.ini);
@@ -912,6 +940,7 @@ document.getElementById("arqImportar").onchange = async e => {
   await importarDados(arq); e.target.value = "";   // limpa para poder escolher o mesmo arquivo de novo
 };
 document.getElementById("mostrarNums").onchange = () => redesenharRota();
+document.getElementById("esconderFeitos").onchange = () => { map.closePopup(); desenharPontos(); };
 
 // ---------- celular ----------
 const mq = window.matchMedia("(max-width: 768px)");
