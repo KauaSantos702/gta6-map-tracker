@@ -9,6 +9,7 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="estradas.js?v=4"></script>
 <script src="icones.js?v=5"></script>
+<script src="sinonimos.js?v=1"></script>
 <script src="i18n.js?v=4"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -410,12 +411,19 @@ function textoContagem(id) {
 const norm = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const aoMudarSel = () => { salvarSel(); montarFiltros(); desenharPontos(); };
 const MAX_RESULTADOS = 60;
+// Título como a busca o enxerga: em inglês, como no mapa, mais os termos em português.
+const textosBusca = new Map();
+function textoBusca(titulo) {
+  if (!textosBusca.has(titulo)) textosBusca.set(titulo, norm(titulo + " " + (SINONIMOS[titulo] || "")));
+  return textosBusca.get(titulo);
+}
+const contemTudo = (texto, palavras) => palavras.every(p => texto.includes(p));
 // Pontos cujo nome (ou nome + categoria) contém todas as palavras; nome batendo inteiro vem primeiro.
 function buscarPontos(termo) {
   const palavras = termo.split(/\s+/).filter(Boolean), noNome = [], naCat = [];
   dados.locs.forEach(l => {
-    const nome = norm(nomePonto.get(l[0])), cat = norm((catInfo.get(l[1]) || {}).title || "");
-    if (palavras.every(p => nome.includes(p))) noNome.push(l);
+    const nome = norm(nomePonto.get(l[0])), cat = textoBusca((catInfo.get(l[1]) || {}).title || "");
+    if (contemTudo(nome, palavras)) noNome.push(l);
     else if (palavras.every(p => nome.includes(p) || cat.includes(p))) naCat.push(l);
   });
   return noNome.concat(naCat);
@@ -447,11 +455,12 @@ function atualizarMarcados() {
 }
 function montarFiltros() {
   const box = document.getElementById("cats"), termo = norm(document.getElementById("busca").value.trim());
+  const palavras = termo.split(/\s+/).filter(Boolean);
   box.innerHTML = "";
   let algum = false;
   dados.groups.forEach(g => {
     let cats = g.cats.filter(c => contar(c.id) > 0);
-    if (termo && !norm(g.title).includes(termo)) cats = cats.filter(c => norm(c.title).includes(termo));
+    if (termo && !contemTudo(textoBusca(g.title), palavras)) cats = cats.filter(c => contemTudo(textoBusca(c.title), palavras));
     if (!cats.length) return;
     algum = true;
     const ligados = cats.filter(c => sel.has(c.id)).length;
