@@ -101,6 +101,13 @@
   .cat-abrir[aria-expanded="true"] span { transform:rotate(-90deg); }
   .cat-grade { grid-auto-flow:row dense; }
 
+  /* progresso geral e por grupo */
+  .prog-total { display:flex; align-items:baseline; gap:8px; font-size:13px; } .prog-total b { font:600 24px/1.1 var(--cond); color:var(--creme); }
+  .prog-barra { height:5px; border-radius:5px; background:rgba(0,0,0,.28); overflow:hidden; margin:4px 0 10px; }
+  .prog-barra i { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,#ff5fae,#ffd4a8); }
+  .prog-linha { display:flex; gap:8px; font-size:12px; } .prog-linha span:first-child { flex:1; min-width:0; } .prog-linha .n { color:var(--sub); }
+  #progresso details summary { cursor:pointer; font-size:12.5px; color:var(--pessego); margin-bottom:8px; }
+
   .escolha { color:var(--txt); font-size:13px; } .escolha .pilula { display:block; width:100%; margin-top:10px; }
   .escolha small { display:block; margin:4px 4px 0; color:var(--sub); font-size:11.5px; }
 
@@ -276,6 +283,7 @@
 
     <details class="secao" open>
       <summary data-i18n="secProgresso">Progresso</summary>
+      <div class="cartao" id="progresso"></div>
       <div class="sub" data-i18n="progressoDica">Clique num ponto e marque “coletado”. Fica salvo neste navegador.</div>
       <label class="chave"><input type="checkbox" id="esconderFeitos"> <span data-i18n="esconderFeitos">Esconder coletados no mapa</span></label>
       <div class="linha"><button class="pilula" id="btnZerar" data-i18n="zerar">Zerar coletados</button></div>
@@ -452,6 +460,24 @@ function atualizarMarcados() {
     const feito = feitos.has(+d.dataset.ponto); d.classList.toggle("feito", feito); d.querySelector("input").checked = feito;
   });
   document.querySelectorAll("#cats [data-cat]").forEach(b => { b.querySelector(".n").textContent = textoContagem(+b.dataset.cat); });
+  montarProgresso();
+}
+// Coletados nas categorias ligadas: total e por grupo. Arredonda para baixo, para 100% só aparecer com tudo coletado.
+let gruposAbertos = false;
+function montarProgresso() {
+  const box = document.getElementById("progresso"), linhas = [];
+  let c = 0, n = 0;
+  dados.groups.forEach(g => {
+    const ls = g.cats.filter(x => sel.has(x.id)).flatMap(x => locsPorCat.get(x.id) || []);
+    if (!ls.length) return;
+    const cg = ls.filter(l => feitos.has(l[0])).length;
+    c += cg; n += ls.length; linhas.push([g.title, cg, ls.length]);
+  });
+  const pct = (a, b) => b ? Math.floor(100 * a / b) : 0, barra = (a, b) => `<div class="prog-barra"><i style="width:${b ? 100 * a / b : 0}%"></i></div>`;
+  box.innerHTML = `<div class="prog-total"><b>${pct(c, n)}%</b><span>${t("coletados", { c, n })}</span></div>${barra(c, n)}
+    <div class="sub">${t("progressoBase")}</div>` + (linhas.length ? `<details${gruposAbertos ? " open" : ""} style="margin-top:8px"><summary>${t("porGrupo")}</summary>`
+    + linhas.map(([nome, a, b]) => `<div class="prog-linha"><span>${nome}</span><span class="n">${a}/${b} · ${pct(a, b)}%</span></div>${barra(a, b)}`).join("") + "</details>" : "");
+  const det = box.querySelector("details"); if (det) det.ontoggle = () => { gruposAbertos = det.open; };
 }
 function montarFiltros() {
   const box = document.getElementById("cats"), termo = norm(document.getElementById("busca").value.trim());
@@ -498,6 +524,7 @@ function montarFiltros() {
   if (!algum) box.innerHTML = `<div class="vazio">${t("nenhumaCat")}</div>`;
   const nPts = dados.locs.filter(l => sel.has(l[1])).length;
   document.getElementById("contSel").textContent = t("pontosVisiveis", { n: nPts });
+  montarProgresso();
 }
 
 function pontosAtivos() {

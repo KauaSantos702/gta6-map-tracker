@@ -6,22 +6,22 @@ window.SINONIMOS = {
   "Food & Drink": "comidas bebidas", "Standout Vehicles": "veículos de destaque carros especiais", "Exploration": "exploração",
   "Kenton's Treasures": "tesouros do kenton", "Collectible Cards": "cartas colecionáveis figurinhas cards", "WAiNK Locations": "locais waink fotos",
   "AHOL Street Art - Geographies of Trash": "arte de rua lixo grafite", "Sports": "esportes", "Activities": "atividades",
-  "Stunts": "acrobacias manobras", "Racing": "corridas", "Illegal Operations": "operações ilegais",
+  "Stunts": "acrobacias manobras", "Racing": "corridas", "Illegal Operations": "operações ilegais operação ilegal",
   // pontos de interesse e roubos
   "ATM": "caixas eletrônicos", "Gym": "academias", "Club": "boates baladas clubes", "Ammu-Nation": "lojas de armas",
-  "Bank": "bancos", "Big Bank": "bancos grandes", "Payday Loans": "empréstimos rápidos", "Low-End Jewelry Store": "joalherias simples",
-  "High-End Jewelry Store": "joalherias de luxo", "Pawn Shop": "casas de penhores", "ATM (Towable)": "caixas eletrônicos rebocáveis",
+  "Bank": "bancos", "Big Bank": "bancos grandes", "Payday Loans": "empréstimos rápidos", "Low-End Jewelry Store": "joalherias simples joias",
+  "High-End Jewelry Store": "joalherias de luxo joias", "Pawn Shop": "casas de penhores", "ATM (Towable)": "caixas eletrônicos rebocáveis",
   "Convenience Store": "lojas de conveniência mercados", "Fast Food": "lanchonetes hambúrguer", "Liquor Store": "lojas de bebidas",
   "Contact": "contatos", "Safe": "cofres", "Kitty Litter Lab": "laboratórios",
   // veículos
   "Pay 'N' Spray": "oficinas de pintura", "Mod Shop": "oficinas", "Gas Station": "postos de gasolina", "Car Wash": "lava-rápido lava rápido lava jato",
-  "Electric Charger": "carregadores elétricos", "Bus Stop": "pontos de ônibus paradas", "Train Station": "estações de trem",
-  "Ferry Terminal": "terminais de balsa", "Rental Vehicle": "veículos de aluguel", "Purchasable Garage": "garagens compráveis à venda",
-  "Garage": "garagens", "Rare Vehicle": "veículos raros carros raros", "Randy Vehicle": "veículos do randy carros", "Moses Vehicle": "veículos do moses carros",
+  "Electric Charger": "carregadores elétricos", "Bus Stop": "pontos de ônibus paradas", "Train Station": "estações estação de trem trens",
+  "Ferry Terminal": "terminais de balsa", "Rental Vehicle": "veículos de aluguel", "Purchasable Garage": "garagens garagem compráveis à venda",
+  "Garage": "garagens garagem", "Rare Vehicle": "veículos raros carros raros", "Randy Vehicle": "veículos do randy carros", "Moses Vehicle": "veículos do moses carros",
   "Wyman's Untowables": "não rebocáveis do wyman",
   // estilo
   "Casual & Street": "roupas casuais", "Sportswear": "roupas esportivas", "Formal": "roupas formais sociais", "Souvenir & Swimwear": "lembranças roupas de banho praia",
-  "Thrift": "brechós", "Footwear": "calçados sapatos tênis", "Hair & Beauty": "cabelos beleza barbearias salões", "Tattoos": "tatuagens",
+  "Thrift": "brechós", "Footwear": "calçados sapatos tênis", "Hair & Beauty": "cabelos beleza barbearias salões salão", "Tattoos": "tatuagens",
   "Electronics": "eletrônicos", "Unique Clothing": "roupas únicas", "Jason's Magazine Style": "revistas cortes de cabelo do jason",
   "Lucia's Magazine Style": "revistas cortes de cabelo da lucia", "Magazine Tattoo": "revistas tatuagens", "Watch": "relógios",
   // comida
@@ -40,7 +40,7 @@ window.SINONIMOS = {
   "B.A.M. Backyard Wrestling": "luta livre", "Vice City Club de Futbol": "futebol",
   // waink e arte de rua
   "Landmark": "pontos turísticos marcos", "Curiosity": "curiosidades", "Sculpture": "esculturas estátuas", "Peewee Billboard": "outdoors placas",
-  "NoFlusher Tag": "pichações grafites", "Armchair": "poltronas", "Bucket": "baldes", "Chair": "cadeiras", "Cone": "cones", "Container": "contêineres contêiner",
+  "NoFlusher Tag": "pichações pichação grafites", "Armchair": "poltronas", "Bucket": "baldes", "Chair": "cadeiras", "Cone": "cones", "Container": "contêineres contêiner",
   "Fridge": "geladeiras", "Mattress": "colchões colchão", "Pallet": "paletes", "Tire": "pneus", "TV": "televisão televisões", "Wheel": "rodas",
   // esportes, atividades e acrobacias
   "Basketball Hoop": "cestas de basquete", "Golf Course": "campos de golfe", "Mini-Golf Course": "minigolfe mini golfe", "Pool Table": "mesas de sinuca bilhar",
