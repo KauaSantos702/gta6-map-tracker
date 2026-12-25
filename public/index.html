@@ -143,6 +143,7 @@
   #nav .acoes { display:flex; gap:8px; margin-top:12px; }
   #nav .acoes .pilula { flex:1; } #nav .acoes .pri { flex:2.2; font-size:17px; }
   #nav .acoes .peq { flex:0 0 46px; padding:0; font-size:18px; }
+  #navRecalc { display:block; width:100%; margin-top:8px; padding:8px 14px; font-size:13px; } #navRecalc[hidden] { display:none; }
   #nav .atalhos { margin-top:8px; text-align:center; font-size:11px; color:var(--suave); }
   .alvo-pulso { pointer-events:none; }
   .alvo-pulso span { position:absolute; inset:0; border-radius:50%; border:3px solid #ff5fae; box-shadow:0 0 12px #ff5fae; animation:pulso 1.4s ease-out infinite; }
@@ -217,7 +218,7 @@
     body.navegando #resumo { display:none; }
     #avisoMarca, body.painel-fechado #avisoMarca { top:calc(66px + env(safe-area-inset-top)); left:50%; width:max-content; max-width:calc(100vw - 20px); }
     body.menu-aberto #nav { display:none; }   /* senão o cartão cobre o fim do menu */
-    body.navegando .leaflet-bottom { bottom:200px; }
+    body.navegando .leaflet-bottom { bottom:250px; }
     #nav .atalhos { display:none; }
     #nav .acoes .pilula { min-height:50px; }
   }
@@ -311,6 +312,7 @@
     <button class="pilula" id="navPular" data-i18n="pular" data-i18n-title="navPular">Pular</button>
     <button class="pilula pri" id="navOk" data-i18n-title="navOk">✓ Concluído</button>
   </div>
+  <button class="pilula" id="navRecalc" data-i18n-title="recalcularDica">↻ Recalcular daqui</button>
   <div class="atalhos" data-i18n="atalhos">Atalhos: Enter = concluído · → pular · ← anterior</div>
 </div>
 
@@ -623,46 +625,73 @@ function orOpt(P, ord, limiteMs) {
   return ord;
 }
 
-function gerarRota() {
+let calculando = false;
+async function gerarRota() {
+  if (calculando) return;
   if (!dados) return alerta("aguardePontos");
   if (!inicio) return alerta("cliqueMapa");
   const alvos = pontosAtivos();
   if (!alvos.length) return alerta("nenhumPonto");
   setStats(() => t("calculando"));
   pararNav();
-  if (document.getElementById("porEstrada").checked) {
-    if (!Estradas.pronto) return alerta("estradasCarregando");
-    return gerarRotaEstrada(alvos);
-  }
-  setTimeout(() => {
-    const P = [proj(...inicio), ...alvos.map(l => proj(l[3], l[4]))];
-    let ord = vizinhoMaisProximo(P);
-    ord = doisOpt(P, ord, 2500);
-    ord = orOpt(P, ord, 2000);
-    ord = doisOpt(P, ord, 1000);
-    const seq = ord.slice(1).map(i => alvos[i - 1]);
-    let total = 0; for (let i = 1; i < ord.length; i++) total += dist(P[ord[i - 1]], P[ord[i]]);
-    desenharRota(seq);
-    const nn = (() => { const o = vizinhoMaisProximo(P); let t = 0; for (let i = 1; i < o.length; i++) t += dist(P[o[i - 1]], P[o[i]]); return t; })();
-    const p = (100 * (1 - total / nn)).toFixed(0);
-    setStats(() => t("rotaReta", { n: seq.length, p }) + btnComecarHtml());
-  }, 30);
+  const r = await calcularRota(alvos, inicio);
+  if (r) { desenharRota(r.seq, r.trechos); setStats(r.resumo); }
+}
+// Último ponto coletado antes do atual (onde a pessoa deve estar) ou, sem nenhum, o começo da rota.
+function origemAtual() {
+  const seq = seqAtual();
+  for (let i = Math.min(nav.idx, seq.length) - 1; i >= 0; i--) if (feitos.has(seq[i][0])) return [seq[i][3], seq[i][4]];
+  return rotaAtual.inicio || inicio;
+}
+// Refaz a rota só com os pontos dela que ainda faltam (inclusive os pulados), saindo de onde a pessoa está.
+async function recalcularRota() {
+  if (calculando || !rotaAtual || !nav.ativo) return;
+  const antes = rotaAtual, origem = origemAtual(), alvos = seqAtual().filter(l => !feitos.has(l[0]));
+  if (!alvos.length) return;
+  const btn = document.getElementById("navRecalc"); btn.disabled = true; btn.textContent = t("calculando");
+  const r = await calcularRota(alvos, origem);
+  btn.disabled = false; btn.textContent = t(r ? "recalcular" : "recalcularErro");
+  if (!r || rotaAtual !== antes || !nav.ativo) return;   // rota apagada ou navegação encerrada durante o cálculo
+  inicio = origem; localStorage.setItem(LS.ini, JSON.stringify(inicio)); desenharInicio();
+  desenharRota(r.seq, r.trechos); setStats(r.resumo);
+  comecarNav(true);
+}
+// Devolve { seq, trechos, resumo } ou null se não deu (o motivo fica no cartão da rota).
+async function calcularRota(alvos, origem) {
+  const estrada = document.getElementById("porEstrada").checked;
+  if (estrada && !Estradas.pronto) { alerta("estradasCarregando"); return null; }
+  calculando = true;
+  try { return await (estrada ? calcularPorEstrada(alvos, origem) : calcularReta(alvos, origem)); }
+  catch (e) { alerta("erroRota", { e: e.message }); return null; }
+  finally { calculando = false; }
 }
 
-async function gerarRotaEstrada(alvos) {
+async function calcularReta(alvos, origem) {
+  await new Promise(r => setTimeout(r, 30));   // deixa a tela mostrar "Calculando…"
+  const P = [proj(...origem), ...alvos.map(l => proj(l[3], l[4]))];
+  let ord = vizinhoMaisProximo(P);
+  ord = doisOpt(P, ord, 2500);
+  ord = orOpt(P, ord, 2000);
+  ord = doisOpt(P, ord, 1000);
+  const seq = ord.slice(1).map(i => alvos[i - 1]);
+  let total = 0; for (let i = 1; i < ord.length; i++) total += dist(P[ord[i - 1]], P[ord[i]]);
+  const nn = (() => { const o = vizinhoMaisProximo(P); let t = 0; for (let i = 1; i < o.length; i++) t += dist(P[o[i - 1]], P[o[i]]); return t; })();
+  const p = (100 * (1 - total / nn)).toFixed(0);
+  return { seq, resumo: () => t("rotaReta", { n: seq.length, p }) + btnComecarHtml() };
+}
+
+async function calcularPorEstrada(alvos, origem) {
   const btn = document.getElementById("btnRota"); btn.disabled = true;
   try {
-    const r = await Estradas.rota(map, [inicio, ...alvos.map(l => [l[3], l[4]])], m => {
+    const r = await Estradas.rota(map, [origem, ...alvos.map(l => [l[3], l[4]])], m => {
       setStats(() => `${t("fase_" + m.fase)}… ${m.total > 1 ? Math.round(100 * m.feito / m.total) + "%" : ""}`);
     });
     const seq = r.ordem.slice(1).map(i => alvos[i - 1]);
-    desenharRota(seq, r.trechos);
     const falhos = r.trechos.filter(t => !t).length;
     const p = Math.max(0, 100 * (1 - r.total / r.nn)).toFixed(0);
-    setStats(() => t("rotaRuas", { n: seq.length, p })
-      + (falhos ? `<br><span class="aviso">${t("trechosFalhos", { n: falhos })}</span>` : "") + btnComecarHtml());
-  } catch (e) { alerta("erroRota", { e: e.message }); }
-  btn.disabled = false;
+    return { seq, trechos: r.trechos, resumo: () => t("rotaRuas", { n: seq.length, p })
+      + (falhos ? `<br><span class="aviso">${t("trechosFalhos", { n: falhos })}</span>` : "") + btnComecarHtml() };
+  } finally { btn.disabled = false; }
 }
 
 const btnComecarHtml = () => `<div style="margin-top:8px"><button class="pilula pri" data-acao="comecar" style="width:100%">${t("comecar")}</button></div>`;
@@ -727,11 +756,11 @@ function redesenharRota() {
 
 // ---------- navegação ("Começar rota") ----------
 function proximoPendente(de) { const ids = rotaAtual.ids; let i = de; while (i < ids.length && feitos.has(ids[i])) i++; return i; }
-function comecarNav() {
+function comecarNav(manterZoom) {
   if (!rotaAtual || !rotaAtual.ids.length) return alerta("gereRota");
   nav = { ativo: true, idx: proximoPendente(0) }; salvarNav();
   document.body.classList.add("navegando"); abrirMenu(false);
-  redesenharRota(); atualizarNav(); focarAtual();
+  redesenharRota(); atualizarNav(); manterZoom ? centralizarAtual() : focarAtual();
 }
 function pararNav() {
   nav = { ativo: false, idx: 0 }; salvarNav();
@@ -753,6 +782,8 @@ function atualizarNav() {
   const coletados = rotaAtual.ids.filter(id => feitos.has(id)).length;
   document.getElementById("navCont").textContent = t("coletados", { c: coletados, n });
   document.getElementById("navBarra").style.width = (100 * coletados / Math.max(1, n)) + "%";
+  const recalc = document.getElementById("navRecalc"); recalc.hidden = coletados === n;
+  if (!calculando) recalc.textContent = t("recalcular");
   const ok = document.getElementById("navOk"), dica = document.getElementById("navDica");
   if (!l) {
     document.getElementById("navPasso").textContent = t("fimRota");
@@ -777,7 +808,7 @@ function atualizarNav() {
 // Espaço do mapa coberto pelo painel e pelo cartão de navegação.
 function margensNav() {
   const cel = celular(), painel = !cel && !document.body.classList.contains("painel-fechado");
-  return { paddingTopLeft: [painel ? 400 : 40, cel ? 40 : 50], paddingBottomRight: [40, cel ? 230 : 210] };
+  return { paddingTopLeft: [painel ? 400 : 40, cel ? 40 : 50], paddingBottomRight: [40, cel ? 280 : 250] };
 }
 let zoomDoVoo = null;   // zoom de destino enquanto o enquadramento inicial ainda está animando
 map.on("moveend", () => { zoomDoVoo = null; });
@@ -809,6 +840,7 @@ function restaurarRota() {
 }
 document.addEventListener("click", e => { if (e.target instanceof Element && e.target.closest('[data-acao="comecar"]')) comecarNav(); });
 document.getElementById("navFechar").onclick = pararNav;
+document.getElementById("navRecalc").onclick = recalcularRota;
 document.getElementById("navPular").onclick = () => irPara(proximoPendente(nav.idx + 1));
 document.getElementById("navAnt").onclick = () => irPara(nav.idx - 1);
 document.addEventListener("keydown", e => {
